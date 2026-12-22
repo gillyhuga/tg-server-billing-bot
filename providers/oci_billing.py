@@ -1,0 +1,76 @@
+"""Oracle Cloud Infrastructure (OCI) Billing provider via OCI Usage API."""
+
+from datetime import datetime, timedelta, timezone
+import os
+from providers.base import BillingItem, BillingProvider, BillingSummary
+
+
+class OCIBillingProvider(BillingProvider):
+    def __init__(self, config_path: str, tenancy_ocid: str = "") -> None:
+        self._config_path = config_path
+        self._tenancy_ocid = tenancy_ocid
+
+    @property
+    def name(self) -> str:
+        return "Oracle Cloud (OCI)"
+
+    def get_monthly_summary(self) -> BillingSummary:
+        try:
+            import oci  # Lazy import so bot works even before OCI SDK is installed
+        except ImportError:
+            return BillingSummary(
+                provider_name=self.name,
+                currency="USD",
+                net_cost=0.0,
+                note="Library 'oci' belum terpasang. Jalankan: /opt/tg-monitor/venv/bin/pip install oci",
+            )
+
+        if not os.path.isfile(self._config_path):
+            return BillingSummary(
+                provider_name=self.name,
+                currency="USD",
+                net_cost=0.0,
+                note=f"File config OCI tidak ditemukan di {self._config_path}",
+            )
+
+        oci_config = oci.config.from_file(self._config_path)
+        client = oci.usage_api.UsageapiClient(oci_config)
+
+        now = datetime.now(timezone.utc)
+        start_of_month = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        tomorrow = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+        details = oci.usage_api.models.RequestSummarizedUsagesDetails(
+            tenant_id=self._tenancy_ocid or oci_config["tenancy"],
+            time_usage_started=start_of_month,
+            time_usage_ended=tomorrow,
+            granularity="MONTHLY",
+            query_type="COST",
+            group_by=["service"],
+        )
+
+        resp = client.request_summarized_usages(details)
+        raw_items = resp.data.items or []
+        if not raw_items:
+            return BillingSummary(
+                provider_name=self.name,
+                currency="USD",
+                net_cost=0.0,
+                note="Belum ada data penggunaan bulan ini.",
+            )
+
+        currency = raw_items[0].currency or "USD"
+        total = sum(float(i.computed_amount or 0.0) for i in raw_items)
+
+        items = [
+            BillingItem(service_name=i.service or "Other", amount=float(i.computed_amount or 0.0))
+            for i in sorted(raw_items, key=lambda x: float(x.computed_amount or 0.0), reverse=True)
+            if float(i.computed_amount or 0.0) >= 0.01
+        ]
+
+        return BillingSummary(
+            provider_name=self.name,
+            currency=currency,
+            net_cost=total,
+            items=items,
+        )

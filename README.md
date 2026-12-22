@@ -1,0 +1,82 @@
+# Telegram Server & Cloud Billing Monitor Bot
+
+Bot Telegram ringan berbasis Python (`venv` + `systemd`, konsumsi RAM ~40 MB — cocok untuk GCP `e2-micro` 1 GB RAM) untuk:
+- Memantau metrik server (**CPU, RAM, Swap, Disk, Network, Load Average, Uptime, Top Processes**)
+- Auto-alert saat CPU / RAM / Disk melewati batas threshold
+- Memantau estimasi tagihan **Google Cloud (GCP)** via BigQuery Billing Export (termasuk potongan Credits / Free Tier)
+- Siap diperluas ke **Oracle Cloud (OCI)** via OCI Usage API
+
+## Struktur Proyek (Modular)
+
+```text
+.
+├── bot.py                  # Entry point aplikasi
+├── config.py               # Loader konfigurasi dari .env
+├── handlers/
+│   ├── auth.py             # Whitelist Telegram Admin ID
+│   ├── commands.py         # Handler /start, /help, /status, /top, /billing
+│   └── alerts.py           # Background job alert CPU/RAM/Disk
+├── providers/
+│   ├── base.py             # Interface BillingProvider & formatter HTML
+│   ├── server.py           # Kolektor metrik server (psutil)
+│   ├── gcp_billing.py      # Provider billing GCP (BigQuery)
+│   └── oci_billing.py      # Provider billing OCI (Usage API)
+├── install.sh              # Installer otomatis (venv + .env + systemd)
+├── update.sh               # Updater otomatis (git pull + pip + restart)
+└── requirements.txt
+```
+
+## Instalasi Cepat (1 Baris)
+
+Siapkan **Token Bot** dari `@BotFather` dan **Admin ID** dari `@userinfobot`, lalu jalankan di terminal SSH VM:
+
+```bash
+git clone https://github.com/gillyhuga/tg-server-billing-bot.git ~/tg-monitor && bash ~/tg-monitor/install.sh
+```
+
+## Perintah Bot di Telegram
+
+- `/start` atau `/help` — Daftar perintah
+- `/status` — Cek CPU, RAM, Swap, Disk, Network, Load, dan Uptime
+- `/top` — Cek 5 proses pemakan RAM terbesar
+- `/billing` — Cek estimasi tagihan bulan ini (GCP & OCI)
+
+## Mengaktifkan Billing Google Cloud (GCP)
+
+1. Di **GCP Console** → **Billing** → **Billing export** → aktifkan **Standard usage cost** ke BigQuery (misal dataset `billing_export`).
+2. Buat **Service Account** dengan role `BigQuery Data Viewer` dan `BigQuery Job User`, lalu unduh JSON key-nya.
+3. Simpan file JSON key tersebut ke `~/tg-monitor/gcp-key.json` lalu kunci izinnya:
+   ```bash
+   chmod 600 ~/tg-monitor/gcp-key.json
+   ```
+4. Edit `~/tg-monitor/.env`:
+   ```env
+   GCP_ENABLED=true
+   GCP_BILLING_TABLE=PROJECT_ID.billing_export.gcp_billing_export_v1_XXXXXX
+   ```
+5. Restart bot:
+   ```bash
+   sudo systemctl restart tg-monitor
+   ```
+
+## Mengaktifkan Billing Oracle Cloud (OCI) Nantinya
+
+1. Buat API Key di **OCI Console** → **My Profile** → **API Keys**, lalu simpan konfigurasinya di `~/.oci/config`.
+2. Pastikan user/group OCI memiliki policy:
+   ```text
+   Allow group <nama-group> to read usage-reports in tenancy
+   ```
+3. Install SDK OCI di `venv`:
+   ```bash
+   ~/tg-monitor/venv/bin/pip install oci
+   ```
+4. Edit `~/tg-monitor/.env` dan set `OCI_ENABLED=true`, lalu restart:
+   ```bash
+   sudo systemctl restart tg-monitor
+   ```
+
+## Maintenance
+
+- **Lihat log live:** `sudo journalctl -u tg-monitor -f`
+- **Restart bot:** `sudo systemctl restart tg-monitor`
+- **Update kode dari GitHub:** `bash ~/tg-monitor/update.sh`

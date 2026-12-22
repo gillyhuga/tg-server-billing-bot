@@ -1,0 +1,6 @@
+python-telegram-bot[job-queue]>=21.0
+psutil>=6.0.0
+google-cloud-bigquery>=3.25.0
+python-dotenv>=1.0.1
+# Uncomment baris di bawah jika nanti mengaktifkan Oracle Cloud (OCI):
+# oci>=2.130.0
