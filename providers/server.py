@@ -26,11 +26,11 @@ class ServerMetrics:
     net_recv_gb: float
 
 
-def get_server_metrics() -> ServerMetrics:
+def get_server_metrics(disk_path: str = "/") -> ServerMetrics:
     cpu = psutil.cpu_percent(interval=1)
     mem = psutil.virtual_memory()
     swap = psutil.swap_memory()
-    disk = psutil.disk_usage("/")
+    disk = psutil.disk_usage(disk_path)
     load1, load5, load15 = os.getloadavg()
     uptime_sec = int(time.time() - psutil.boot_time())
     net = psutil.net_io_counters()

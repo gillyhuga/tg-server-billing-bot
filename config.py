@@ -16,6 +16,7 @@ class Config:
     bot_token: str
     admin_id: int
     server_name: str
+    disk_path: str
 
     cpu_threshold: float
     ram_threshold: float
@@ -47,6 +48,7 @@ def load_config() -> Config:
         bot_token=bot_token,
         admin_id=int(admin_id_raw),
         server_name=os.getenv("SERVER_NAME", "Linux-VM").strip(),
+        disk_path=os.getenv("DISK_PATH", "/").strip() or "/",
         cpu_threshold=float(os.getenv("CPU_THRESHOLD", "85")),
         ram_threshold=float(os.getenv("RAM_THRESHOLD", "85")),
         disk_threshold=float(os.getenv("DISK_THRESHOLD", "90")),

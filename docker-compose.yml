@@ -1,0 +1,17 @@
+services:
+  tg-monitor:
+    build: .
+    container_name: tg-monitor
+    restart: unless-stopped
+    # pid & network host agar /status dan /top membaca metrik VM host, bukan container
+    pid: host
+    network_mode: host
+    env_file:
+      - .env
+    environment:
+      - DISK_PATH=/host
+    volumes:
+      # Mount root filesystem host (read-only) untuk baca kapasitas disk VM yang akurat
+      - /:/host:ro
+      # Folder untuk menyimpan gcp-key.json dan/atau folder oci/config
+      - ./secrets:/app/secrets:ro

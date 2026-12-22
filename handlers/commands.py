@@ -32,7 +32,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 @admin_only
 async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     cfg = context.application.bot_data["config"]
-    metrics = await asyncio.to_thread(get_server_metrics)
+    metrics = await asyncio.to_thread(get_server_metrics, cfg.disk_path)
     text = format_server_status(cfg.server_name, metrics)
     await update.message.reply_text(text, parse_mode=ParseMode.HTML)
 

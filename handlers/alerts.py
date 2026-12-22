@@ -13,7 +13,7 @@ async def check_server_alerts(context: ContextTypes.DEFAULT_TYPE) -> None:
     cfg = context.application.bot_data["config"]
     last_alert_time: float = context.application.bot_data.get("last_alert_time", 0.0)
 
-    metrics = await asyncio.to_thread(get_server_metrics)
+    metrics = await asyncio.to_thread(get_server_metrics, cfg.disk_path)
     warnings: list[str] = []
 
     if metrics.cpu_pct >= cfg.cpu_threshold:

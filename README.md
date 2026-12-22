@@ -28,7 +28,17 @@ Bot Telegram ringan berbasis Python (`venv` + `systemd`, konsumsi RAM ~40 MB —
 
 ## Instalasi Cepat (1 Baris)
 
-Siapkan **Token Bot** dari `@BotFather` dan **Admin ID** dari `@userinfobot`, lalu jalankan di terminal SSH VM:
+Siapkan **Token Bot** dari `@BotFather` dan **Admin ID** dari `@userinfobot`, lalu pilih salah satu metode di terminal SSH VM:
+
+### Opsi A — Via Docker (Direkomendasikan jika sudah pakai Docker)
+
+```bash
+git clone https://github.com/gillyhuga/tg-server-billing-bot.git ~/tg-monitor && bash ~/tg-monitor/install-docker.sh
+```
+
+> Container menggunakan `pid: host`, `network_mode: host`, dan mount `/:/host:ro` agar metrik VM host terbaca akurat. File key GCP/OCI ditaruh di folder `~/tg-monitor/secrets/`.
+
+### Opsi B — Native Python (`venv` + `systemd`, paling hemat RAM)
 
 ```bash
 git clone https://github.com/gillyhuga/tg-server-billing-bot.git ~/tg-monitor && bash ~/tg-monitor/install.sh
