@@ -21,3 +21,8 @@ services:
       - /var/log:/host/var/log:ro
       # Folder untuk gcp-key.json, oci/config, dan state IP diblokir (security_state.json)
       - ./secrets:/app/secrets
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

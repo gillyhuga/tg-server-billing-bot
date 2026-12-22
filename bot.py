@@ -27,6 +27,7 @@ def main() -> None:
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
         level=logging.INFO,
     )
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
     cfg = load_config()
     billing_providers = build_billing_providers(cfg)
