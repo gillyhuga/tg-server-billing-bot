@@ -3,15 +3,21 @@ services:
     build: .
     container_name: tg-monitor
     restart: unless-stopped
-    # pid & network host agar /status dan /top membaca metrik VM host, bukan container
+    # pid & network host agar /status, /top, dan iptables bekerja langsung di VM host
     pid: host
     network_mode: host
+    cap_add:
+      - NET_ADMIN
     env_file:
       - .env
     environment:
       - DISK_PATH=/host
+      - AUTH_LOG_PATH=/host/var/log/auth.log
+      - SECURITY_STATE_PATH=/app/secrets/security_state.json
     volumes:
       # Mount root filesystem host (read-only) untuk baca kapasitas disk VM yang akurat
       - /:/host:ro
-      # Folder untuk menyimpan gcp-key.json dan/atau folder oci/config
-      - ./secrets:/app/secrets:ro
+      # Mount /var/log host (read-only) untuk deteksi brute-force & login SSH (auth.log)
+      - /var/log:/host/var/log:ro
+      # Folder untuk gcp-key.json, oci/config, dan state IP diblokir (security_state.json)
+      - ./secrets:/app/secrets

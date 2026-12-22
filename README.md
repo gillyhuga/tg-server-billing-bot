@@ -50,6 +50,15 @@ git clone https://github.com/gillyhuga/tg-server-billing-bot.git ~/tg-monitor &&
 - `/status` — Cek CPU, RAM, Swap, Disk, Network, Load, dan Uptime
 - `/top` — Cek 5 proses pemakan RAM terbesar
 - `/billing` — Cek estimasi tagihan bulan ini (GCP & OCI)
+- `/security` — Cek status keamanan, whitelist, dan daftar IP yang diblokir (beserta asal/sumber)
+- `/block <IP> [alasan]` — Blokir IP manual via `iptables`
+- `/unblock <IP>` — Buka blokir IP
+- `/whitelist <IP>` — Masukkan IP ke whitelist agar tidak pernah terblokir otomatis
+
+### Proteksi Keamanan Otomatis
+- **Auto-Block Spam / Brute-Force SSH:** Memantau `/var/log/auth.log`. Jika satu IP gagal login ≥ 5 kali dalam 5 menit, bot otomatis memblokir IP tersebut di firewall host (`iptables DROP`) dan mengirim notifikasi Telegram lengkap dengan **IP, lokasi/ISP asal, target user, dan sumber log**.
+- **Notifikasi Login SSH (Deteksi Pembobolan):** Setiap ada login SSH yang berhasil (`Accepted password/publickey`), bot langsung mengirim notifikasi ke Telegram lengkap dengan IP, asal lokasi/ISP, dan perintah cepat `/block <IP>` jika bukan kamu.
+- **Notif Akses Bot Tidak Sah:** Jika akun Telegram lain mencoba mengakses bot, admin langsung mendapat notifikasi.
 
 ## Mengaktifkan Billing Google Cloud (GCP)
 

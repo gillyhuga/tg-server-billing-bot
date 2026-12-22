@@ -1,0 +1,344 @@
+"""Host security monitoring (SSH auth.log), IP source lookup, and iptables auto-blocking."""
+
+from collections import defaultdict, deque
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import ipaddress
+import json
+import logging
+import os
+import re
+import subprocess
+import time
+import urllib.request
+
+logger = logging.getLogger(__name__)
+
+# Patterns for Ubuntu/Debian /var/log/auth.log
+RE_FAILED_PASSWORD = re.compile(
+    r"Failed (?:password|publickey) for (?:invalid user )?(?P<user>\S+) from (?P<ip>[0-9a-fA-F:.]+)"
+)
+RE_INVALID_USER = re.compile(
+    r"Invalid user (?P<user>\S+) from (?P<ip>[0-9a-fA-F:.]+)"
+)
+RE_AUTH_FAILURE = re.compile(
+    r"authentication failure;.*rhost=(?P<ip>[0-9a-fA-F:.]+)(?:.*user=(?P<user>\S+))?"
+)
+RE_CONN_CLOSED_PREAUTH = re.compile(
+    r"Connection closed by (?:authenticating|invalid) user (?P<user>\S+) (?P<ip>[0-9a-fA-F:.]+)"
+)
+RE_MAX_AUTH = re.compile(
+    r"maximum authentication attempts exceeded for (?:invalid user )?(?P<user>\S+) from (?P<ip>[0-9a-fA-F:.]+)"
+)
+RE_ACCEPTED_LOGIN = re.compile(
+    r"Accepted (?P<method>\S+) for (?P<user>\S+) from (?P<ip>[0-9a-fA-F:.]+) port (?P<port>\d+)"
+)
+
+
+@dataclass
+class SecurityEvent:
+    kind: str  # "blocked", "ssh_login"
+    ip: str
+    source_service: str
+    target_user: str
+    details: str
+    ip_origin: str
+    blocked_ok: bool = False
+    block_error: str = ""
+    attempts: int = 0
+
+
+def is_valid_ip(ip_str: str) -> bool:
+    try:
+        ipaddress.ip_address(ip_str)
+        return True
+    except ValueError:
+        return False
+
+
+def is_private_or_loopback(ip_str: str) -> bool:
+    try:
+        ip_obj = ipaddress.ip_address(ip_str)
+        return ip_obj.is_loopback or ip_obj.is_private or ip_obj.is_link_local
+    except ValueError:
+        return False
+
+
+def lookup_ip_source(ip_str: str) -> str:
+    """Lookup approximate geolocation & ISP for an attacker/client IP."""
+    if is_private_or_loopback(ip_str):
+        return "Local / Private Network"
+    url = f"http://ip-api.com/json/{ip_str}?fields=status,country,city,isp,org"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "tg-monitor-bot/1.0"})
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        if data.get("status") == "success":
+            parts = [p for p in [data.get("city"), data.get("country")] if p]
+            loc = ", ".join(parts) if parts else "Unknown location"
+            isp = data.get("isp") or data.get("org") or "Unknown ISP"
+            return f"{loc} ({isp})"
+    except Exception:
+        pass
+    return "Unknown (lookup gagal/timeout)"
+
+
+class FirewallManager:
+    """Manages blocked IPs and whitelist via iptables + persistent JSON state."""
+
+    def __init__(self, state_path: str, initial_whitelist: tuple[str, ...] = ()) -> None:
+        self._state_path = state_path
+        self._blocked: dict[str, dict] = {}
+        self._whitelist: set[str] = {"127.0.0.1", "::1"} | set(initial_whitelist)
+        self._load_state()
+        self._reapply_saved_blocks()
+
+    def _load_state(self) -> None:
+        if not os.path.isfile(self._state_path):
+            return
+        try:
+            with open(self._state_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            self._blocked = data.get("blocked", {})
+            self._whitelist |= set(data.get("whitelist", []))
+        except Exception as exc:
+            logger.warning("Failed to load security state %s: %s", self._state_path, exc)
+
+    def _save_state(self) -> None:
+        parent = os.path.dirname(self._state_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        payload = {
+            "blocked": self._blocked,
+            "whitelist": sorted(self._whitelist),
+        }
+        try:
+            with open(self._state_path, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2)
+        except Exception as exc:
+            logger.warning("Failed to save security state %s: %s", self._state_path, exc)
+
+    def _ipt_cmd(self, ip_str: str) -> str:
+        ip_obj = ipaddress.ip_address(ip_str)
+        return "ip6tables" if ip_obj.version == 6 else "iptables"
+
+    def _run_iptables(self, args: list[str]) -> tuple[bool, str]:
+        try:
+            res = subprocess.run(args, capture_output=True, text=True, timeout=5)
+            if res.returncode == 0:
+                return True, ""
+            return False, (res.stderr or res.stdout or "iptables error").strip()
+        except FileNotFoundError:
+            return False, "iptables tidak ditemukan (install iptables atau cek container)"
+        except Exception as exc:
+            return False, str(exc)
+
+    def _is_rule_present(self, ip_str: str) -> bool:
+        cmd = self._ipt_cmd(ip_str)
+        ok, _ = self._run_iptables([cmd, "-C", "INPUT", "-s", ip_str, "-j", "DROP"])
+        return ok
+
+    def _reapply_saved_blocks(self) -> None:
+        for ip_str in list(self._blocked.keys()):
+            if is_valid_ip(ip_str) and not self._is_rule_present(ip_str):
+                cmd = self._ipt_cmd(ip_str)
+                self._run_iptables([cmd, "-I", "INPUT", "1", "-s", ip_str, "-j", "DROP"])
+
+    def is_whitelisted(self, ip_str: str) -> bool:
+        return ip_str in self._whitelist or is_private_or_loopback(ip_str)
+
+    def is_blocked(self, ip_str: str) -> bool:
+        return ip_str in self._blocked
+
+    def add_whitelist(self, ip_str: str) -> tuple[bool, str]:
+        if not is_valid_ip(ip_str):
+            return False, "Format IP tidak valid."
+        self._whitelist.add(ip_str)
+        if ip_str in self._blocked:
+            self.unblock_ip(ip_str)
+        self._save_state()
+        return True, f"IP {ip_str} ditambahkan ke whitelist."
+
+    def block_ip(self, ip_str: str, reason: str, source: str = "manual", ip_origin: str = "") -> tuple[bool, str]:
+        if not is_valid_ip(ip_str):
+            return False, "Format IP tidak valid."
+        if self.is_whitelisted(ip_str):
+            return False, f"IP {ip_str} ada di whitelist / jaringan lokal, tidak diblokir."
+
+        if not self._is_rule_present(ip_str):
+            cmd = self._ipt_cmd(ip_str)
+            ok, err = self._run_iptables([cmd, "-I", "INPUT", "1", "-s", ip_str, "-j", "DROP"])
+            if not ok:
+                return False, err
+
+        self._blocked[ip_str] = {
+            "reason": reason,
+            "source": source,
+            "origin": ip_origin or lookup_ip_source(ip_str),
+            "blocked_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+        }
+        self._save_state()
+        return True, f"IP {ip_str} berhasil diblokir via iptables."
+
+    def unblock_ip(self, ip_str: str) -> tuple[bool, str]:
+        if not is_valid_ip(ip_str):
+            return False, "Format IP tidak valid."
+
+        cmd = self._ipt_cmd(ip_str)
+        removed_any = False
+        while self._is_rule_present(ip_str):
+            ok, err = self._run_iptables([cmd, "-D", "INPUT", "-s", ip_str, "-j", "DROP"])
+            if not ok:
+                return False, err
+            removed_any = True
+
+        was_tracked = self._blocked.pop(ip_str, None) is not None
+        self._save_state()
+        if removed_any or was_tracked:
+            return True, f"Blokir IP {ip_str} berhasil dibuka."
+        return False, f"IP {ip_str} tidak sedang diblokir."
+
+    def list_blocked(self) -> dict[str, dict]:
+        return dict(self._blocked)
+
+    def list_whitelist(self) -> list[str]:
+        return sorted(self._whitelist)
+
+
+class AuthLogMonitor:
+    """Incrementally tails Linux auth.log for SSH brute-force spam and successful logins."""
+
+    def __init__(
+        self,
+        log_path: str,
+        firewall: FirewallManager,
+        max_attempts: int = 5,
+        window_sec: int = 300,
+        alert_ssh_login: bool = True,
+    ) -> None:
+        self._log_path = log_path
+        self._firewall = firewall
+        self._max_attempts = max_attempts
+        self._window_sec = window_sec
+        self._alert_ssh_login = alert_ssh_login
+
+        self._inode: int | None = None
+        self._offset: int = 0
+        self._failed_hits: dict[str, deque[float]] = defaultdict(deque)
+        self._initialized = False
+
+    def _init_position(self) -> None:
+        """Start at EOF so historical log lines do not trigger false alerts on startup."""
+        if not os.path.isfile(self._log_path):
+            return
+        try:
+            st = os.stat(self._log_path)
+            self._inode = st.st_ino
+            self._offset = st.st_size
+            self._initialized = True
+        except OSError as exc:
+            logger.warning("Cannot stat auth log %s: %s", self._log_path, exc)
+
+    def poll_events(self) -> list[SecurityEvent]:
+        if not os.path.isfile(self._log_path):
+            return []
+
+        if not self._initialized:
+            self._init_position()
+            return []
+
+        events: list[SecurityEvent] = []
+        try:
+            st = os.stat(self._log_path)
+            if self._inode != st.st_ino or st.st_size < self._offset:
+                # Log rotated or truncated
+                self._inode = st.st_ino
+                self._offset = 0
+
+            with open(self._log_path, "r", encoding="utf-8", errors="ignore") as f:
+                f.seek(self._offset)
+                lines = f.readlines()
+                self._offset = f.tell()
+        except OSError as exc:
+            logger.warning("Error reading %s: %s", self._log_path, exc)
+            return []
+
+        now = time.time()
+        for raw_line in lines:
+            line = raw_line.strip()
+            if not line:
+                continue
+
+            # 1. Check successful SSH login (intrusion visibility)
+            if self._alert_ssh_login:
+                m_login = RE_ACCEPTED_LOGIN.search(line)
+                if m_login:
+                    ip = m_login.group("ip")
+                    user = m_login.group("user")
+                    method = m_login.group("method")
+                    events.append(
+                        SecurityEvent(
+                            kind="ssh_login",
+                            ip=ip,
+                            source_service=f"SSH ({os.path.basename(self._log_path)})",
+                            target_user=user,
+                            details=f"Login SSH berhasil via {method}",
+                            ip_origin=lookup_ip_source(ip),
+                        )
+                    )
+                    continue
+
+            # 2. Check failed SSH auth / brute-force / scanner spam
+            matched = None
+            reason_label = ""
+            for regex, label in (
+                (RE_FAILED_PASSWORD, "SSH Failed Password"),
+                (RE_INVALID_USER, "SSH Invalid User"),
+                (RE_MAX_AUTH, "SSH Max Auth Exceeded"),
+                (RE_CONN_CLOSED_PREAUTH, "SSH Pre-Auth Spam"),
+                (RE_AUTH_FAILURE, "PAM Auth Failure"),
+            ):
+                m = regex.search(line)
+                if m:
+                    matched = m
+                    reason_label = label
+                    break
+
+            if not matched:
+                continue
+
+            ip = matched.group("ip")
+            user = matched.groupdict().get("user") or "unknown"
+            if not is_valid_ip(ip) or self._firewall.is_whitelisted(ip) or self._firewall.is_blocked(ip):
+                continue
+
+            hits = self._failed_hits[ip]
+            hits.append(now)
+            while hits and (now - hits[0] > self._window_sec):
+                hits.popleft()
+
+            if len(hits) >= self._max_attempts:
+                count = len(hits)
+                hits.clear()
+                origin = lookup_ip_source(ip)
+                ok, err = self._firewall.block_ip(
+                    ip,
+                    reason=f"{reason_label} ({count}x/{self._window_sec}s, user={user})",
+                    source=f"SSH ({os.path.basename(self._log_path)})",
+                    ip_origin=origin,
+                )
+                events.append(
+                    SecurityEvent(
+                        kind="blocked",
+                        ip=ip,
+                        source_service=f"SSH ({os.path.basename(self._log_path)})",
+                        target_user=user,
+                        details=reason_label,
+                        ip_origin=origin,
+                        blocked_ok=ok,
+                        block_error="" if ok else err,
+                        attempts=count,
+                    )
+                )
+
+        return events

@@ -20,10 +20,15 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     cfg = context.application.bot_data["config"]
     text = (
         f"<b>Bot Monitor Aktif ({escape(cfg.server_name)})</b>\n\n"
-        "<b>Perintah tersedia:</b>\n"
-        "/status — Cek CPU, RAM, Swap, Disk, Network & Uptime\n"
+        "<b>Monitoring &amp; Billing:</b>\n"
+        "/status — Cek CPU, RAM, Swap, Disk, Network &amp; Uptime\n"
         "/top — Cek 5 proses dengan penggunaan RAM terbesar\n"
-        "/billing — Cek estimasi tagihan GCP & OCI bulan ini\n"
+        "/billing — Cek estimasi tagihan GCP &amp; OCI bulan ini\n\n"
+        "<b>Keamanan (Security):</b>\n"
+        "/security — Cek status keamanan &amp; daftar IP diblokir\n"
+        "/block &lt;IP&gt; [alasan] — Blokir IP manual\n"
+        "/unblock &lt;IP&gt; — Buka blokir IP\n"
+        "/whitelist &lt;IP&gt; — Tambah IP ke whitelist\n"
         "/help — Tampilkan bantuan ini"
     )
     await update.message.reply_text(text, parse_mode=ParseMode.HTML)
