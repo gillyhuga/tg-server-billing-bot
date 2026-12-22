@@ -36,8 +36,17 @@ else
   GCP_TABLE=""
 fi
 
-mkdir -p "${APP_DIR}/secrets"
-chmod 700 "${APP_DIR}/secrets"
+read -rp "5. Aktifkan Oracle Cloud (OCI) Billing sekarang? (y/n) [n]: " ENABLE_OCI </dev/tty
+if [[ "${ENABLE_OCI}" =~ ^[Yy]$ ]]; then
+  OCI_ENABLED="true"
+  read -rp "   OCI Tenancy OCID (opsional, Enter jika ikut file config): " OCI_TENANCY </dev/tty
+else
+  OCI_ENABLED="false"
+  OCI_TENANCY=""
+fi
+
+mkdir -p "${APP_DIR}/secrets/oci"
+chmod 700 "${APP_DIR}/secrets" "${APP_DIR}/secrets/oci"
 
 echo ""
 echo "-> Menulis file konfigurasi ${APP_DIR}/.env..."
@@ -54,9 +63,9 @@ ALERT_COOLDOWN_SEC=1800
 GCP_ENABLED=${GCP_ENABLED}
 GCP_KEY_PATH=/app/secrets/gcp-key.json
 GCP_BILLING_TABLE=${GCP_TABLE}
-OCI_ENABLED=false
+OCI_ENABLED=${OCI_ENABLED}
 OCI_CONFIG_PATH=/app/secrets/oci/config
-OCI_TENANCY_OCID=
+OCI_TENANCY_OCID=${OCI_TENANCY}
 EOF
 chmod 600 "${APP_DIR}/.env"
 
@@ -76,4 +85,14 @@ if [[ "${GCP_ENABLED}" == "true" ]]; then
   echo "  Simpan JSON key Service Account ke: ${APP_DIR}/secrets/gcp-key.json"
   echo "  Lalu jalankan:"
   echo "    chmod 600 ${APP_DIR}/secrets/gcp-key.json && ${DOCKER_CMD} compose -f ${APP_DIR}/docker-compose.yml restart"
+fi
+if [[ "${OCI_ENABLED}" == "true" ]]; then
+  echo ""
+  echo "PENTING (OCI Billing):"
+  echo "  1. Simpan file config OCI ke: ${APP_DIR}/secrets/oci/config"
+  echo "  2. Simpan private key (.pem) ke: ${APP_DIR}/secrets/oci/oci_api_key.pem"
+  echo "  3. Di dalam ${APP_DIR}/secrets/oci/config, pastikan baris key_file berisi:"
+  echo "       key_file=/app/secrets/oci/oci_api_key.pem"
+  echo "  4. Jalankan:"
+  echo "       chmod 600 ${APP_DIR}/secrets/oci/* && ${DOCKER_CMD} compose -f ${APP_DIR}/docker-compose.yml restart"
 fi

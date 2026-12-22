@@ -24,6 +24,15 @@ else
   GCP_TABLE=""
 fi
 
+read -rp "5. Aktifkan Oracle Cloud (OCI) Billing sekarang? (y/n) [n]: " ENABLE_OCI </dev/tty
+if [[ "${ENABLE_OCI}" =~ ^[Yy]$ ]]; then
+  OCI_ENABLED="true"
+  read -rp "   OCI Tenancy OCID (opsional, Enter jika ikut ~/.oci/config): " OCI_TENANCY </dev/tty
+else
+  OCI_ENABLED="false"
+  OCI_TENANCY=""
+fi
+
 echo ""
 echo "-> [1/4] Menginstall python3-venv & python3-pip..."
 sudo apt-get update -qq
@@ -42,9 +51,9 @@ ALERT_COOLDOWN_SEC=1800
 GCP_ENABLED=${GCP_ENABLED}
 GCP_KEY_PATH=${APP_DIR}/gcp-key.json
 GCP_BILLING_TABLE=${GCP_TABLE}
-OCI_ENABLED=false
+OCI_ENABLED=${OCI_ENABLED}
 OCI_CONFIG_PATH=${HOME}/.oci/config
-OCI_TENANCY_OCID=
+OCI_TENANCY_OCID=${OCI_TENANCY}
 EOF
 chmod 600 "${APP_DIR}/.env"
 
@@ -87,4 +96,10 @@ if [[ "${GCP_ENABLED}" == "true" ]]; then
   echo "  Simpan JSON key Service Account ke: ${APP_DIR}/gcp-key.json"
   echo "  Lalu jalankan:"
   echo "    chmod 600 ${APP_DIR}/gcp-key.json && sudo systemctl restart ${SERVICE_NAME}"
+fi
+if [[ "${OCI_ENABLED}" == "true" ]]; then
+  echo ""
+  echo "PENTING (OCI Billing):"
+  echo "  Simpan config OCI di ${HOME}/.oci/config dan private key (.pem), lalu restart:"
+  echo "    sudo systemctl restart ${SERVICE_NAME}"
 fi
