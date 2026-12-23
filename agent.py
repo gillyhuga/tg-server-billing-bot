@@ -182,7 +182,14 @@ def run_agent(cfg: Config) -> None:
             if not self._check_auth():
                 return
             if self.path == "/health":
-                self._send_json(200, {"ok": True, "server_name": cfg.server_name})
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "server_name": cfg.server_name,
+                        "cloud_provider": cfg.cloud_provider,
+                    },
+                )
             elif self.path == "/status":
                 m = get_server_metrics(cfg.disk_path)
                 self._send_json(200, {"ok": True, "html": format_server_status(cfg.server_name, m)})
@@ -196,10 +203,19 @@ def run_agent(cfg: Config) -> None:
         def do_POST(self) -> None:
             if not self._check_auth():
                 return
+            data = self._read_json()
+            if self.path == "/shutdown":
+                from providers.power import schedule_graceful_shutdown
+                reason = str(data.get("reason", "Billing Guard")).strip()
+                schedule_graceful_shutdown(delay_sec=3, reason=reason)
+                self._send_json(
+                    200,
+                    {"ok": True, "message": f"Graceful shutdown dimulai di {cfg.server_name} (3 detik)."},
+                )
+                return
             if not firewall:
                 self._send_json(400, {"ok": False, "message": "Security module nonaktif di agent ini."})
                 return
-            data = self._read_json()
             ip = str(data.get("ip", "")).strip()
             if self.path == "/block":
                 reason = str(data.get("reason", "")).strip() or "Blokir via Master Bot"

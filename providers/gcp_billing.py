@@ -1,4 +1,4 @@
-"""Google Cloud Billing provider via BigQuery Billing Export."""
+"""Google Cloud Billing provider via BigQuery Billing Export (with Free Tier & Credit report)."""
 
 import os
 from google.cloud import bigquery
@@ -14,10 +14,15 @@ class GCPBillingProvider(BillingProvider):
     def name(self) -> str:
         return "Google Cloud (GCP)"
 
+    @property
+    def key(self) -> str:
+        return "gcp"
+
     def get_monthly_summary(self) -> BillingSummary:
         if not self._table_id:
             return BillingSummary(
                 provider_name=self.name,
+                provider_key=self.key,
                 currency="USD",
                 net_cost=0.0,
                 note="GCP_BILLING_TABLE belum diisi di .env",
@@ -25,13 +30,15 @@ class GCPBillingProvider(BillingProvider):
         if not os.path.isfile(self._key_path):
             return BillingSummary(
                 provider_name=self.name,
+                provider_key=self.key,
                 currency="USD",
                 net_cost=0.0,
                 note=f"File key GCP tidak ditemukan di {self._key_path}",
             )
 
         client = bigquery.Client.from_service_account_json(self._key_path)
-        query = f"""
+
+        service_query = f"""
         SELECT
           service.description AS service_name,
           SUM(cost) AS gross_cost,
@@ -45,10 +52,22 @@ class GCPBillingProvider(BillingProvider):
         LIMIT 10
         """
 
-        rows = list(client.query(query).result())
+        credit_query = f"""
+        SELECT
+          IFNULL(c.name, c.type) AS credit_name,
+          SUM(c.amount) AS credit_amount
+        FROM `{self._table_id}`, UNNEST(credits) AS c
+        WHERE invoice.month = FORMAT_DATE('%Y%m', CURRENT_DATE())
+        GROUP BY credit_name
+        ORDER BY credit_amount ASC
+        LIMIT 8
+        """
+
+        rows = list(client.query(service_query).result())
         if not rows:
             return BillingSummary(
                 provider_name=self.name,
+                provider_key=self.key,
                 currency="USD",
                 net_cost=0.0,
                 note="Belum ada data billing bulan ini di BigQuery.",
@@ -65,11 +84,23 @@ class GCPBillingProvider(BillingProvider):
             if abs(float(r.gross_cost or 0.0)) >= 0.01 or abs(float(r.net_cost or 0.0)) >= 0.01
         ]
 
+        credit_items: list[BillingItem] = []
+        try:
+            c_rows = list(client.query(credit_query).result())
+            for cr in c_rows:
+                amt = float(cr.credit_amount or 0.0)
+                if abs(amt) >= 0.01:
+                    credit_items.append(BillingItem(service_name=cr.credit_name or "Credit", amount=amt))
+        except Exception:
+            pass
+
         return BillingSummary(
             provider_name=self.name,
+            provider_key=self.key,
             currency=currency,
             gross_cost=total_gross,
             credits=total_credits,
             net_cost=total_net,
             items=items,
+            credit_items=credit_items,
         )

@@ -1,4 +1,4 @@
-"""Oracle Cloud Infrastructure (OCI) Billing provider via OCI Usage API."""
+"""Oracle Cloud Infrastructure (OCI) Billing provider via OCI Usage API (with Always Free status)."""
 
 from datetime import datetime, timedelta, timezone
 import os
@@ -14,20 +14,26 @@ class OCIBillingProvider(BillingProvider):
     def name(self) -> str:
         return "Oracle Cloud (OCI)"
 
+    @property
+    def key(self) -> str:
+        return "oci"
+
     def get_monthly_summary(self) -> BillingSummary:
         try:
             import oci  # Lazy import so bot works even before OCI SDK is installed
         except ImportError:
             return BillingSummary(
                 provider_name=self.name,
+                provider_key=self.key,
                 currency="USD",
                 net_cost=0.0,
-                note="Library 'oci' belum terpasang. Jalankan: /opt/tg-monitor/venv/bin/pip install oci",
+                note="Library 'oci' belum terpasang. Jalankan: pip install oci",
             )
 
         if not os.path.isfile(self._config_path):
             return BillingSummary(
                 provider_name=self.name,
+                provider_key=self.key,
                 currency="USD",
                 net_cost=0.0,
                 note=f"File config OCI tidak ditemukan di {self._config_path}",
@@ -54,14 +60,17 @@ class OCIBillingProvider(BillingProvider):
         if not raw_items:
             return BillingSummary(
                 provider_name=self.name,
+                provider_key=self.key,
                 currency="USD",
                 net_cost=0.0,
-                note="Belum ada data penggunaan bulan ini.",
+                gross_cost=0.0,
+                credits=0.0,
+                items=[],
             )
 
         currency = raw_items[0].currency or "USD"
-        total = sum(float(i.computed_amount or 0.0) for i in raw_items)
-
+        total_net = sum(float(i.computed_amount or 0.0) for i in raw_items)
+        # OCI Usage API reports Always Free items as 0.00; attributed/overage items show > 0
         items = [
             BillingItem(service_name=i.service or "Other", amount=float(i.computed_amount or 0.0))
             for i in sorted(raw_items, key=lambda x: float(x.computed_amount or 0.0), reverse=True)
@@ -70,7 +79,8 @@ class OCIBillingProvider(BillingProvider):
 
         return BillingSummary(
             provider_name=self.name,
+            provider_key=self.key,
             currency=currency,
-            net_cost=total,
+            net_cost=total_net,
             items=items,
         )

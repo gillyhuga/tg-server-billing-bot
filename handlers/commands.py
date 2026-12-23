@@ -147,3 +147,36 @@ async def cmd_set_alert(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         reply_markup=build_main_menu_keyboard(),
         parse_mode=ParseMode.HTML,
     )
+
+
+@admin_only
+async def cmd_set_billing_limit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    settings: RuntimeSettings = context.application.bot_data["runtime_settings"]
+    if len(context.args) != 2:
+        await update.message.reply_text(
+            "Format: <code>/set_billing_limit gcp|oci 1.5</code> (isi <code>0</code> untuk nonaktifkan)",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
+    cloud = context.args[0].lower()
+    mapping = {"gcp": "gcp_billing_limit", "oci": "oci_billing_limit"}
+    if cloud not in mapping:
+        await update.message.reply_text("Pilih cloud: <code>gcp</code> atau <code>oci</code>.", parse_mode=ParseMode.HTML)
+        return
+
+    try:
+        val = float(context.args[1].replace(",", "."))
+        if val < 0:
+            raise ValueError
+    except ValueError:
+        await update.message.reply_text("Masukkan angka ≥ 0 (contoh: <code>1</code> atau <code>5</code>).", parse_mode=ParseMode.HTML)
+        return
+
+    settings.set(mapping[cloud], val)
+    desc = "Dinonaktifkan (0)" if val == 0 else f"${val:,.2f}"
+    await update.message.reply_text(
+        f"✅ Batas Auto-Shutdown Billing <b>{cloud.upper()}</b> diubah menjadi <code>{desc}</code>.",
+        reply_markup=build_main_menu_keyboard(),
+        parse_mode=ParseMode.HTML,
+    )

@@ -67,6 +67,9 @@ def build_settings_keyboard(settings: RuntimeSettings) -> InlineKeyboardMarkup:
     gcp = "ON" if settings.get("gcp_enabled", False) else "OFF"
     oci = "ON" if settings.get("oci_enabled", False) else "OFF"
     ssh_login = "ON" if settings.get("security_alert_ssh_login", True) else "OFF"
+    auto_sd = "ON" if settings.get("billing_autoshutdown_enabled", True) else "OFF"
+    gcp_lim = float(settings.get("gcp_billing_limit", 1.0))
+    oci_lim = float(settings.get("oci_billing_limit", 1.0))
 
     return InlineKeyboardMarkup(
         [
@@ -80,6 +83,16 @@ def build_settings_keyboard(settings: RuntimeSettings) -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(f"☁️ GCP Billing: {gcp}", callback_data="menu:toggle:gcp_enabled"),
                 InlineKeyboardButton(f"🔴 OCI Billing: {oci}", callback_data="menu:toggle:oci_enabled"),
+            ],
+            [
+                InlineKeyboardButton(f"💵 Batas GCP: ${gcp_lim:g}", callback_data="menu:set_blimit:gcp_billing_limit"),
+                InlineKeyboardButton(f"💵 Batas OCI: ${oci_lim:g}", callback_data="menu:set_blimit:oci_billing_limit"),
+            ],
+            [
+                InlineKeyboardButton(
+                    f"🛑 Auto-Shutdown Billing: {auto_sd}",
+                    callback_data="menu:toggle:billing_autoshutdown_enabled",
+                ),
             ],
             [
                 InlineKeyboardButton(
@@ -349,7 +362,7 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
 
     if data.startswith("menu:toggle:"):
         key = data.split("menu:toggle:", 1)[1]
-        if key in {"gcp_enabled", "oci_enabled", "security_alert_ssh_login"}:
+        if key in {"gcp_enabled", "oci_enabled", "security_alert_ssh_login", "billing_autoshutdown_enabled"}:
             new_val = settings.toggle(key)
             if key == "security_alert_ssh_login":
                 monitor = context.application.bot_data.get("auth_monitor")
@@ -374,6 +387,22 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         await query.edit_message_text(
             f"<b>🎯 Ubah Batas Alert {label}</b>\n\n"
             f"Kirim angka persentase baru (10 sampai 99), contoh: <code>80</code>\n"
+            "Kirim /cancel untuk batal.",
+            reply_markup=InlineKeyboardMarkup(
+                [[InlineKeyboardButton("❌ Batal", callback_data="menu:settings")]]
+            ),
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
+    if data.startswith("menu:set_blimit:"):
+        limit_key = data.split("menu:set_blimit:", 1)[1]
+        label = "GCP" if "gcp" in limit_key else "OCI"
+        context.user_data["pending_action"] = {"type": "set_billing_limit", "key": limit_key, "label": label}
+        await query.edit_message_text(
+            f"<b>💵 Ubah Batas Auto-Shutdown Billing ({label})</b>\n\n"
+            "Kirim angka batas Net Tagihan (dalam USD, misal <code>1</code>, <code>2.5</code>, atau <code>5</code>).\n"
+            "Kirim <code>0</code> untuk menonaktifkan batas cloud ini.\n"
             "Kirim /cancel untuk batal.",
             reply_markup=InlineKeyboardMarkup(
                 [[InlineKeyboardButton("❌ Batal", callback_data="menu:settings")]]
@@ -407,7 +436,6 @@ async def handle_pending_input(update: Update, context: ContextTypes.DEFAULT_TYP
             return
 
         name, url, secret = parts
-        # Delete the user's message containing AGENT_SECRET for safety
         try:
             await update.message.delete()
         except Exception:
@@ -453,6 +481,30 @@ async def handle_pending_input(update: Update, context: ContextTypes.DEFAULT_TYP
         context.user_data.pop("pending_action", None)
         await update.message.reply_text(
             f"✅ Batas alert <b>{escape(label)}</b> diubah menjadi <code>{val:.0f}%</code>.",
+            reply_markup=build_settings_keyboard(settings),
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
+    if action_type == "set_billing_limit":
+        key = pending["key"]
+        label = pending["label"]
+        try:
+            val = float(text.replace(",", "."))
+            if val < 0:
+                raise ValueError
+        except ValueError:
+            await update.message.reply_text(
+                "Masukkan angka valid ≥ 0 (contoh: <code>1</code>, <code>2.5</code>, atau <code>5</code>).",
+                parse_mode=ParseMode.HTML,
+            )
+            return
+
+        settings.set(key, val)
+        context.user_data.pop("pending_action", None)
+        desc = "Dinonaktifkan (0)" if val == 0 else f"${val:,.2f}"
+        await update.message.reply_text(
+            f"✅ Batas Auto-Shutdown Billing <b>{escape(label)}</b> diubah menjadi <code>{desc}</code>.",
             reply_markup=build_settings_keyboard(settings),
             parse_mode=ParseMode.HTML,
         )

@@ -6,6 +6,7 @@ from telegram.ext import Application, CallbackQueryHandler, CommandHandler, Mess
 from agent import run_agent
 from config import load_config
 from handlers.alerts import check_remote_watchdog, check_security_events, check_server_alerts
+from handlers.billing_guard import check_billing_guard, handle_billing_guard_callback
 from handlers.commands import (
     cmd_add_server,
     cmd_billing,
@@ -13,6 +14,7 @@ from handlers.commands import (
     cmd_del_server,
     cmd_servers,
     cmd_set_alert,
+    cmd_set_billing_limit,
     cmd_start,
     cmd_status,
     cmd_top,
@@ -46,6 +48,9 @@ def main() -> None:
             "gcp_enabled": cfg.gcp_enabled,
             "oci_enabled": cfg.oci_enabled,
             "security_alert_ssh_login": cfg.security_alert_ssh_login,
+            "billing_autoshutdown_enabled": cfg.billing_autoshutdown_enabled,
+            "gcp_billing_limit": cfg.gcp_billing_limit,
+            "oci_billing_limit": cfg.oci_billing_limit,
         },
     )
 
@@ -80,13 +85,15 @@ def main() -> None:
     app.add_handler(CommandHandler("add_server", cmd_add_server))
     app.add_handler(CommandHandler("del_server", cmd_del_server))
     app.add_handler(CommandHandler("set_alert", cmd_set_alert))
+    app.add_handler(CommandHandler("set_billing_limit", cmd_set_billing_limit))
     app.add_handler(CommandHandler("security", cmd_security))
     app.add_handler(CommandHandler("block", cmd_block))
     app.add_handler(CommandHandler("unblock", cmd_unblock))
     app.add_handler(CommandHandler("whitelist", cmd_whitelist))
 
-    # Interactive menu buttons & guided text input
+    # Interactive menu & billing guard buttons + guided text input
     app.add_handler(CallbackQueryHandler(handle_menu_callback, pattern=r"^menu:"))
+    app.add_handler(CallbackQueryHandler(handle_billing_guard_callback, pattern=r"^bguard:"))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_pending_input))
 
     # Background jobs
@@ -100,6 +107,11 @@ def main() -> None:
         interval=cfg.watchdog_interval_sec,
         first=20,
     )
+    app.job_queue.run_repeating(
+        check_billing_guard,
+        interval=cfg.billing_check_interval_sec,
+        first=90,
+    )
     if cfg.security_enabled:
         app.job_queue.run_repeating(
             check_security_events,
@@ -108,8 +120,9 @@ def main() -> None:
         )
 
     logging.info(
-        "Master Bot started for '%s' (remote_servers=%d, security=%s)",
+        "Master Bot started for '%s' (%s, remote_servers=%d, security=%s)",
         cfg.server_name,
+        cfg.cloud_provider,
         len(registry.list_servers()),
         cfg.security_enabled,
     )

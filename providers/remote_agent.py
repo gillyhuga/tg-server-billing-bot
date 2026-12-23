@@ -63,6 +63,15 @@ def remote_unblock_ip(server: RemoteServer, ip: str) -> tuple[bool, str]:
     return bool(data.get("ok")), str(data.get("message", ""))
 
 
+def get_agent_info(server: RemoteServer) -> dict:
+    return _request(server, "GET", "/health", timeout=5)
+
+
 def remote_whitelist_ip(server: RemoteServer, ip: str) -> tuple[bool, str]:
     data = _request(server, "POST", "/whitelist", {"ip": ip})
+    return bool(data.get("ok")), str(data.get("message", ""))
+
+
+def remote_shutdown(server: RemoteServer, reason: str = "Billing Guard") -> tuple[bool, str]:
+    data = _request(server, "POST", "/shutdown", {"reason": reason}, timeout=8)
     return bool(data.get("ok")), str(data.get("message", ""))

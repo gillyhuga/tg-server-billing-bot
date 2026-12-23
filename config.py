@@ -77,6 +77,13 @@ class Config:
     oci_config_path: str
     oci_tenancy_ocid: str
 
+    # Billing Guard (Mode 1: Auto-Shutdown + 5 min countdown)
+    billing_autoshutdown_enabled: bool
+    billing_check_interval_sec: int
+    billing_shutdown_countdown_sec: int
+    gcp_billing_limit: float
+    oci_billing_limit: float
+
     # Security & Auto-Block
     security_enabled: bool
     auth_log_path: str
@@ -135,6 +142,11 @@ def load_config() -> Config:
         oci_enabled=_as_bool(os.getenv("OCI_ENABLED"), default=False),
         oci_config_path=os.path.expanduser(os.getenv("OCI_CONFIG_PATH", "/app/secrets/oci/config").strip()),
         oci_tenancy_ocid=os.getenv("OCI_TENANCY_OCID", "").strip(),
+        billing_autoshutdown_enabled=_as_bool(os.getenv("BILLING_AUTOSHUTDOWN_ENABLED"), default=True),
+        billing_check_interval_sec=int(os.getenv("BILLING_CHECK_INTERVAL_SEC", "3600")),
+        billing_shutdown_countdown_sec=int(os.getenv("BILLING_SHUTDOWN_COUNTDOWN_SEC", "300")),
+        gcp_billing_limit=float(os.getenv("GCP_BILLING_LIMIT", "1.0")),
+        oci_billing_limit=float(os.getenv("OCI_BILLING_LIMIT", "1.0")),
         security_enabled=_as_bool(os.getenv("SECURITY_ENABLED"), default=True),
         auth_log_path=os.getenv("AUTH_LOG_PATH", "/var/log/auth.log").strip() or "/var/log/auth.log",
         security_state_path=os.path.expanduser(
