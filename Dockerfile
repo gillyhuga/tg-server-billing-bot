@@ -13,8 +13,9 @@ RUN apt-get update && \
 COPY requirements.txt .
 RUN pip install --upgrade pip && pip install -r requirements.txt
 
-COPY bot.py config.py ./
+COPY bot.py agent.py config.py ./
 COPY handlers ./handlers
 COPY providers ./providers
+COPY storage ./storage
 
 CMD ["python", "bot.py"]

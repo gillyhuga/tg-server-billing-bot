@@ -1,25 +1,26 @@
-"""Entry point for Telegram Server, Security & Cloud Billing Monitor Bot."""
+"""Entry point for Telegram Server, Security & Cloud Billing Monitor Bot (Master & Agent)."""
 
 import logging
-from telegram.ext import Application, CommandHandler
+from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
-from config import Config, load_config
-from handlers.alerts import check_security_events, check_server_alerts
-from handlers.commands import cmd_billing, cmd_start, cmd_status, cmd_top
+from agent import run_agent
+from config import load_config
+from handlers.alerts import check_remote_watchdog, check_security_events, check_server_alerts
+from handlers.commands import (
+    cmd_add_server,
+    cmd_billing,
+    cmd_cancel,
+    cmd_del_server,
+    cmd_servers,
+    cmd_set_alert,
+    cmd_start,
+    cmd_status,
+    cmd_top,
+)
+from handlers.menu import handle_menu_callback, handle_pending_input
 from handlers.security_commands import cmd_block, cmd_security, cmd_unblock, cmd_whitelist
-from providers.base import BillingProvider
-from providers.gcp_billing import GCPBillingProvider
-from providers.oci_billing import OCIBillingProvider
 from providers.security import AuthLogMonitor, FirewallManager
-
-
-def build_billing_providers(cfg: Config) -> list[BillingProvider]:
-    providers: list[BillingProvider] = []
-    if cfg.gcp_enabled:
-        providers.append(GCPBillingProvider(cfg.gcp_key_path, cfg.gcp_billing_table))
-    if cfg.oci_enabled:
-        providers.append(OCIBillingProvider(cfg.oci_config_path, cfg.oci_tenancy_ocid))
-    return providers
+from storage.state import RuntimeSettings, ServerRegistry
 
 
 def main() -> None:
@@ -30,7 +31,23 @@ def main() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
     cfg = load_config()
-    billing_providers = build_billing_providers(cfg)
+
+    if cfg.bot_mode == "agent":
+        run_agent(cfg)
+        return
+
+    registry = ServerRegistry(cfg.servers_file_path)
+    runtime_settings = RuntimeSettings(
+        cfg.runtime_settings_path,
+        defaults={
+            "cpu_threshold": cfg.cpu_threshold,
+            "ram_threshold": cfg.ram_threshold,
+            "disk_threshold": cfg.disk_threshold,
+            "gcp_enabled": cfg.gcp_enabled,
+            "oci_enabled": cfg.oci_enabled,
+            "security_alert_ssh_login": cfg.security_alert_ssh_login,
+        },
+    )
 
     firewall: FirewallManager | None = None
     auth_monitor: AuthLogMonitor | None = None
@@ -41,32 +58,48 @@ def main() -> None:
             firewall=firewall,
             max_attempts=cfg.security_max_attempts,
             window_sec=cfg.security_window_sec,
-            alert_ssh_login=cfg.security_alert_ssh_login,
+            alert_ssh_login=bool(runtime_settings.get("security_alert_ssh_login", True)),
         )
 
     app = Application.builder().token(cfg.bot_token).build()
     app.bot_data["config"] = cfg
-    app.bot_data["billing_providers"] = billing_providers
+    app.bot_data["server_registry"] = registry
+    app.bot_data["runtime_settings"] = runtime_settings
     app.bot_data["firewall"] = firewall
     app.bot_data["auth_monitor"] = auth_monitor
     app.bot_data["last_alert_time"] = 0.0
     app.bot_data["last_unauth_alert"] = 0.0
 
-    app.add_handler(CommandHandler(["start", "help"], cmd_start))
+    # Slash commands
+    app.add_handler(CommandHandler(["start", "menu", "help"], cmd_start))
+    app.add_handler(CommandHandler("cancel", cmd_cancel))
     app.add_handler(CommandHandler("status", cmd_status))
     app.add_handler(CommandHandler("top", cmd_top))
     app.add_handler(CommandHandler("billing", cmd_billing))
+    app.add_handler(CommandHandler("servers", cmd_servers))
+    app.add_handler(CommandHandler("add_server", cmd_add_server))
+    app.add_handler(CommandHandler("del_server", cmd_del_server))
+    app.add_handler(CommandHandler("set_alert", cmd_set_alert))
     app.add_handler(CommandHandler("security", cmd_security))
     app.add_handler(CommandHandler("block", cmd_block))
     app.add_handler(CommandHandler("unblock", cmd_unblock))
     app.add_handler(CommandHandler("whitelist", cmd_whitelist))
 
+    # Interactive menu buttons & guided text input
+    app.add_handler(CallbackQueryHandler(handle_menu_callback, pattern=r"^menu:"))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_pending_input))
+
+    # Background jobs
     app.job_queue.run_repeating(
         check_server_alerts,
         interval=cfg.alert_interval_sec,
         first=30,
     )
-
+    app.job_queue.run_repeating(
+        check_remote_watchdog,
+        interval=cfg.watchdog_interval_sec,
+        first=20,
+    )
     if cfg.security_enabled:
         app.job_queue.run_repeating(
             check_security_events,
@@ -75,9 +108,9 @@ def main() -> None:
         )
 
     logging.info(
-        "Bot started for %s (billing=%s, security=%s)",
+        "Master Bot started for '%s' (remote_servers=%d, security=%s)",
         cfg.server_name,
-        [p.name for p in billing_providers] or ["none"],
+        len(registry.list_servers()),
         cfg.security_enabled,
     )
     app.run_polling(drop_pending_updates=True)

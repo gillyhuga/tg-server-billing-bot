@@ -1,4 +1,4 @@
-"""Telegram command handlers (/start, /help, /status, /top, /billing)."""
+"""Telegram slash command handlers (/start, /menu, /status, /top, /billing, /servers, /add_server, /del_server, /set_alert)."""
 
 import asyncio
 from html import escape
@@ -7,68 +7,143 @@ from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
 from handlers.auth import admin_only
-from providers.base import BillingProvider
-from providers.server import (
-    format_server_status,
-    get_server_metrics,
-    get_top_processes,
+from handlers.menu import (
+    build_back_keyboard,
+    build_main_menu_keyboard,
+    build_servers_keyboard,
+    collect_all_billing,
+    collect_all_status,
+    collect_all_top,
+    format_main_menu_text,
+    format_servers_text,
 )
+from providers.remote_agent import ping_agent
+from storage.state import RuntimeSettings, ServerRegistry
 
 
 @admin_only
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data.pop("pending_action", None)
     cfg = context.application.bot_data["config"]
-    text = (
-        f"<b>Bot Monitor Aktif ({escape(cfg.server_name)})</b>\n\n"
-        "<b>Monitoring &amp; Billing:</b>\n"
-        "/status — Cek CPU, RAM, Swap, Disk, Network &amp; Uptime\n"
-        "/top — Cek 5 proses dengan penggunaan RAM terbesar\n"
-        "/billing — Cek estimasi tagihan GCP &amp; OCI bulan ini\n\n"
-        "<b>Keamanan (Security):</b>\n"
-        "/security — Cek status keamanan &amp; daftar IP diblokir\n"
-        "/block &lt;IP&gt; [alasan] — Blokir IP manual\n"
-        "/unblock &lt;IP&gt; — Buka blokir IP\n"
-        "/whitelist &lt;IP&gt; — Tambah IP ke whitelist\n"
-        "/help — Tampilkan bantuan ini"
+    registry: ServerRegistry = context.application.bot_data["server_registry"]
+    await update.message.reply_text(
+        format_main_menu_text(cfg, registry),
+        reply_markup=build_main_menu_keyboard(),
+        parse_mode=ParseMode.HTML,
     )
-    await update.message.reply_text(text, parse_mode=ParseMode.HTML)
+
+
+@admin_only
+async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data.pop("pending_action", None)
+    await update.message.reply_text(
+        "Aksi dibatalkan.",
+        reply_markup=build_main_menu_keyboard(),
+    )
 
 
 @admin_only
 async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    cfg = context.application.bot_data["config"]
-    metrics = await asyncio.to_thread(get_server_metrics, cfg.disk_path)
-    text = format_server_status(cfg.server_name, metrics)
-    await update.message.reply_text(text, parse_mode=ParseMode.HTML)
+    msg = await update.message.reply_text("Mengambil status semua server...")
+    text = await collect_all_status(context)
+    await msg.edit_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
 
 
 @admin_only
 async def cmd_top(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    text = await asyncio.to_thread(get_top_processes, 5)
-    await update.message.reply_text(text, parse_mode=ParseMode.HTML)
+    msg = await update.message.reply_text("Mengambil top proses semua server...")
+    text = await collect_all_top(context)
+    await msg.edit_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
 
 
 @admin_only
 async def cmd_billing(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    providers: list[BillingProvider] = context.application.bot_data.get("billing_providers", [])
-    if not providers:
+    msg = await update.message.reply_text("Mengambil data billing...")
+    text = await collect_all_billing(context)
+    await msg.edit_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
+
+
+@admin_only
+async def cmd_servers(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    cfg = context.application.bot_data["config"]
+    registry: ServerRegistry = context.application.bot_data["server_registry"]
+    await update.message.reply_text(
+        format_servers_text(cfg, registry),
+        reply_markup=build_servers_keyboard(registry),
+        parse_mode=ParseMode.HTML,
+    )
+
+
+@admin_only
+async def cmd_add_server(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    registry: ServerRegistry = context.application.bot_data["server_registry"]
+    if len(context.args) < 3:
         await update.message.reply_text(
-            "Belum ada provider billing yang aktif di <code>.env</code>.\n"
-            "Aktifkan <code>GCP_ENABLED=true</code> atau <code>OCI_ENABLED=true</code> lalu restart bot.",
+            "Format: <code>/add_server NamaServer http://IP:9100 AGENT_SECRET</code>",
             parse_mode=ParseMode.HTML,
         )
         return
 
-    msg = await update.message.reply_text("Mengambil data billing...")
-    sections: list[str] = []
+    name, url, secret = context.args[0], context.args[1], context.args[2]
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
 
-    for provider in providers:
-        try:
-            summary = await asyncio.to_thread(provider.get_monthly_summary)
-            sections.append(summary.format_html())
-        except Exception as exc:
-            sections.append(
-                f"<b>{escape(provider.name)} Billing Error:</b>\n<code>{escape(str(exc))}</code>"
-            )
+    srv = registry.add(name, url, secret)
+    ok, info = await asyncio.to_thread(ping_agent, srv)
+    status = f"✅ ONLINE ({escape(info)})" if ok else f"⚠️ Tersimpan, koneksi gagal: <code>{escape(info)}</code>"
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text=(
+            f"<b>Server Ditambahkan: {escape(srv.name)}</b>\n"
+            f"• URL: <code>{escape(srv.url)}</code>\n"
+            f"• Status: {status}"
+        ),
+        reply_markup=build_servers_keyboard(registry),
+        parse_mode=ParseMode.HTML,
+    )
 
-    await msg.edit_text("\n\n".join(sections), parse_mode=ParseMode.HTML)
+
+@admin_only
+async def cmd_del_server(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    registry: ServerRegistry = context.application.bot_data["server_registry"]
+    if not context.args:
+        await update.message.reply_text("Format: <code>/del_server NamaServer</code>", parse_mode=ParseMode.HTML)
+        return
+    name = context.args[0]
+    ok = registry.remove(name)
+    text = f"✅ Server <b>{escape(name)}</b> dihapus." if ok else f"Server <b>{escape(name)}</b> tidak ditemukan."
+    await update.message.reply_text(text, reply_markup=build_servers_keyboard(registry), parse_mode=ParseMode.HTML)
+
+
+@admin_only
+async def cmd_set_alert(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    settings: RuntimeSettings = context.application.bot_data["runtime_settings"]
+    if len(context.args) != 2:
+        await update.message.reply_text(
+            "Format: <code>/set_alert cpu|ram|disk 85</code>",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
+    metric = context.args[0].lower()
+    mapping = {"cpu": "cpu_threshold", "ram": "ram_threshold", "disk": "disk_threshold"}
+    if metric not in mapping:
+        await update.message.reply_text("Pilih metric: <code>cpu</code>, <code>ram</code>, atau <code>disk</code>.", parse_mode=ParseMode.HTML)
+        return
+
+    try:
+        val = float(context.args[1])
+        if not (10 <= val <= 99):
+            raise ValueError
+    except ValueError:
+        await update.message.reply_text("Nilai harus angka 10–99.", parse_mode=ParseMode.HTML)
+        return
+
+    settings.set(mapping[metric], val)
+    await update.message.reply_text(
+        f"✅ Batas alert <b>{metric.upper()}</b> diubah menjadi <code>{val:.0f}%</code>.",
+        reply_markup=build_main_menu_keyboard(),
+        parse_mode=ParseMode.HTML,
+    )

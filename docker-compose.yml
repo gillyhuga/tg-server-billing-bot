@@ -3,7 +3,7 @@ services:
     build: .
     container_name: tg-monitor
     restart: unless-stopped
-    # pid & network host agar /status, /top, dan iptables bekerja langsung di VM host
+    # pid & network host agar /status, /top, iptables, dan port Agent bekerja langsung di VM host
     pid: host
     network_mode: host
     cap_add:
@@ -14,12 +14,14 @@ services:
       - DISK_PATH=/host
       - AUTH_LOG_PATH=/host/var/log/auth.log
       - SECURITY_STATE_PATH=/app/secrets/security_state.json
+      - SERVERS_FILE_PATH=/app/secrets/servers.json
+      - RUNTIME_SETTINGS_PATH=/app/secrets/runtime_settings.json
     volumes:
       # Mount root filesystem host (read-only) untuk baca kapasitas disk VM yang akurat
       - /:/host:ro
       # Mount /var/log host (read-only) untuk deteksi brute-force & login SSH (auth.log)
       - /var/log:/host/var/log:ro
-      # Folder untuk gcp-key.json, oci/config, dan state IP diblokir (security_state.json)
+      # Folder untuk gcp-key.json, oci/config, servers.json, runtime_settings.json, dan security_state.json
       - ./secrets:/app/secrets
     logging:
       driver: "json-file"

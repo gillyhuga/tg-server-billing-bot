@@ -1,4 +1,4 @@
-"""Configuration loader for Telegram Server & Cloud Billing Monitor Bot."""
+"""Configuration loader for Telegram Server, Security & Cloud Billing Monitor Bot."""
 
 from dataclasses import dataclass
 import os
@@ -19,25 +19,40 @@ def _as_list(value: str | None) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class Config:
+    bot_mode: str  # "master" or "agent"
     bot_token: str
     admin_id: int
     server_name: str
     disk_path: str
 
+    # Agent HTTP server settings (used when bot_mode == "agent")
+    agent_host: str
+    agent_port: int
+    agent_secret: str
+
+    # Persistent state paths
+    servers_file_path: str
+    runtime_settings_path: str
+    watchdog_interval_sec: int
+
+    # Resource thresholds
     cpu_threshold: float
     ram_threshold: float
     disk_threshold: float
     alert_interval_sec: int
     alert_cooldown_sec: int
 
+    # GCP Billing
     gcp_enabled: bool
     gcp_key_path: str
     gcp_billing_table: str
 
+    # OCI Billing
     oci_enabled: bool
     oci_config_path: str
     oci_tenancy_ocid: str
 
+    # Security & Auto-Block
     security_enabled: bool
     auth_log_path: str
     security_state_path: str
@@ -51,6 +66,10 @@ class Config:
 def load_config() -> Config:
     load_dotenv()
 
+    bot_mode = os.getenv("BOT_MODE", "master").strip().lower()
+    if bot_mode not in {"master", "agent"}:
+        raise ValueError("BOT_MODE harus 'master' atau 'agent'")
+
     bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     admin_id_raw = os.getenv("TELEGRAM_ADMIN_ID", "").strip()
 
@@ -59,26 +78,41 @@ def load_config() -> Config:
     if not admin_id_raw.isdigit():
         raise ValueError("TELEGRAM_ADMIN_ID harus berupa angka Telegram User ID di file .env")
 
+    agent_secret = os.getenv("AGENT_SECRET", "").strip()
+    if bot_mode == "agent" and not agent_secret:
+        raise ValueError("AGENT_SECRET wajib diisi saat BOT_MODE=agent")
+
     return Config(
+        bot_mode=bot_mode,
         bot_token=bot_token,
         admin_id=int(admin_id_raw),
         server_name=os.getenv("SERVER_NAME", "Linux-VM").strip(),
         disk_path=os.getenv("DISK_PATH", "/").strip() or "/",
+        agent_host=os.getenv("AGENT_HOST", "0.0.0.0").strip(),
+        agent_port=int(os.getenv("AGENT_PORT", "9100")),
+        agent_secret=agent_secret,
+        servers_file_path=os.path.expanduser(
+            os.getenv("SERVERS_FILE_PATH", "./secrets/servers.json").strip()
+        ),
+        runtime_settings_path=os.path.expanduser(
+            os.getenv("RUNTIME_SETTINGS_PATH", "./secrets/runtime_settings.json").strip()
+        ),
+        watchdog_interval_sec=int(os.getenv("WATCHDOG_INTERVAL_SEC", "60")),
         cpu_threshold=float(os.getenv("CPU_THRESHOLD", "85")),
         ram_threshold=float(os.getenv("RAM_THRESHOLD", "85")),
         disk_threshold=float(os.getenv("DISK_THRESHOLD", "90")),
         alert_interval_sec=int(os.getenv("ALERT_INTERVAL_SEC", "300")),
         alert_cooldown_sec=int(os.getenv("ALERT_COOLDOWN_SEC", "1800")),
         gcp_enabled=_as_bool(os.getenv("GCP_ENABLED"), default=False),
-        gcp_key_path=os.path.expanduser(os.getenv("GCP_KEY_PATH", "/opt/tg-monitor/gcp-key.json").strip()),
+        gcp_key_path=os.path.expanduser(os.getenv("GCP_KEY_PATH", "/app/secrets/gcp-key.json").strip()),
         gcp_billing_table=os.getenv("GCP_BILLING_TABLE", "").strip(),
         oci_enabled=_as_bool(os.getenv("OCI_ENABLED"), default=False),
-        oci_config_path=os.path.expanduser(os.getenv("OCI_CONFIG_PATH", "~/.oci/config").strip()),
+        oci_config_path=os.path.expanduser(os.getenv("OCI_CONFIG_PATH", "/app/secrets/oci/config").strip()),
         oci_tenancy_ocid=os.getenv("OCI_TENANCY_OCID", "").strip(),
         security_enabled=_as_bool(os.getenv("SECURITY_ENABLED"), default=True),
         auth_log_path=os.getenv("AUTH_LOG_PATH", "/var/log/auth.log").strip() or "/var/log/auth.log",
         security_state_path=os.path.expanduser(
-            os.getenv("SECURITY_STATE_PATH", "./security_state.json").strip()
+            os.getenv("SECURITY_STATE_PATH", "./secrets/security_state.json").strip()
         ),
         security_max_attempts=int(os.getenv("SECURITY_MAX_ATTEMPTS", "5")),
         security_window_sec=int(os.getenv("SECURITY_WINDOW_SEC", "300")),

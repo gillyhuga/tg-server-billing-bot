@@ -4,7 +4,7 @@ set -euo pipefail
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "========================================================"
-echo "  Installer Docker — Bot Telegram Monitor & Billing"
+echo "  Installer Docker — Bot Telegram Monitor (Master/Agent)"
 echo "========================================================"
 echo "Lokasi instalasi: ${APP_DIR}"
 echo ""
@@ -16,50 +16,83 @@ if ! command -v docker >/dev/null 2>&1; then
   sudo usermod -aG docker "${USER}" || true
 fi
 
-# Gunakan sudo jika user belum masuk grup docker di sesi saat ini
 DOCKER_CMD="docker"
 if ! docker info >/dev/null 2>&1; then
   DOCKER_CMD="sudo docker"
 fi
 
-read -rp "1. Masukkan TELEGRAM_BOT_TOKEN: " BOT_TOKEN </dev/tty
-read -rp "2. Masukkan TELEGRAM_ADMIN_ID (angka): " ADMIN_ID </dev/tty
-read -rp "3. Nama Server [GCP-e2-micro-Iowa]: " SERVER_NAME </dev/tty
-SERVER_NAME=${SERVER_NAME:-GCP-e2-micro-Iowa}
+echo "Pilih mode instalasi:"
+echo "  1) Master Bot (Server utama penerima command Telegram + Billing + Watchdog)"
+echo "  2) Agent      (Server tambahan yang dipantau oleh Master, misal Oracle Cloud)"
+read -rp "Pilihan [1]: " MODE_CHOICE </dev/tty
+MODE_CHOICE=${MODE_CHOICE:-1}
 
-read -rp "4. Aktifkan GCP Billing sekarang? (y/n) [n]: " ENABLE_GCP </dev/tty
-if [[ "${ENABLE_GCP}" =~ ^[Yy]$ ]]; then
-  GCP_ENABLED="true"
-  read -rp "   Nama tabel BigQuery (project.dataset.gcp_billing_export_v1_xxx): " GCP_TABLE </dev/tty
+if [[ "${MODE_CHOICE}" == "2" ]]; then
+  BOT_MODE="agent"
 else
-  GCP_ENABLED="false"
-  GCP_TABLE=""
+  BOT_MODE="master"
 fi
 
-read -rp "5. Aktifkan Oracle Cloud (OCI) Billing sekarang? (y/n) [n]: " ENABLE_OCI </dev/tty
-if [[ "${ENABLE_OCI}" =~ ^[Yy]$ ]]; then
-  OCI_ENABLED="true"
-  read -rp "   OCI Tenancy OCID (opsional, Enter jika ikut file config): " OCI_TENANCY </dev/tty
-else
+read -rp "1. Masukkan TELEGRAM_BOT_TOKEN: " BOT_TOKEN </dev/tty
+read -rp "2. Masukkan TELEGRAM_ADMIN_ID (angka): " ADMIN_ID </dev/tty
+
+if [[ "${BOT_MODE}" == "agent" ]]; then
+  read -rp "3. Nama Server [Oracle-Cloud]: " SERVER_NAME </dev/tty
+  SERVER_NAME=${SERVER_NAME:-Oracle-Cloud}
+  read -rp "4. Port HTTP Agent [9100]: " AGENT_PORT </dev/tty
+  AGENT_PORT=${AGENT_PORT:-9100}
+  DEFAULT_SECRET="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24 || echo 'ChangeMeSecret123')"
+  read -rp "5. AGENT_SECRET (Enter untuk acak otomatis): " AGENT_SECRET </dev/tty
+  AGENT_SECRET=${AGENT_SECRET:-$DEFAULT_SECRET}
+  GCP_ENABLED="false"
+  GCP_TABLE=""
   OCI_ENABLED="false"
   OCI_TENANCY=""
+else
+  read -rp "3. Nama Server Master [GCP-Monitor]: " SERVER_NAME </dev/tty
+  SERVER_NAME=${SERVER_NAME:-GCP-Monitor}
+  AGENT_PORT="9100"
+  AGENT_SECRET=""
+
+  read -rp "4. Aktifkan GCP Billing sekarang? (y/n) [n]: " ENABLE_GCP </dev/tty
+  if [[ "${ENABLE_GCP}" =~ ^[Yy]$ ]]; then
+    GCP_ENABLED="true"
+    read -rp "   Nama tabel BigQuery (project.dataset.gcp_billing_export_v1_xxx): " GCP_TABLE </dev/tty
+  else
+    GCP_ENABLED="false"
+    GCP_TABLE=""
+  fi
+
+  read -rp "5. Aktifkan Oracle Cloud (OCI) Billing sekarang? (y/n) [n]: " ENABLE_OCI </dev/tty
+  if [[ "${ENABLE_OCI}" =~ ^[Yy]$ ]]; then
+    OCI_ENABLED="true"
+    read -rp "   OCI Tenancy OCID (opsional, Enter jika ikut file config): " OCI_TENANCY </dev/tty
+  else
+    OCI_ENABLED="false"
+    OCI_TENANCY=""
+  fi
 fi
 
 mkdir -p "${APP_DIR}/secrets/oci"
 chmod 700 "${APP_DIR}/secrets" "${APP_DIR}/secrets/oci"
 
 echo ""
-echo "-> Menulis file konfigurasi ${APP_DIR}/.env..."
+echo "-> Menulis file konfigurasi ${APP_DIR}/.env (mode: ${BOT_MODE})..."
 cat << EOF > "${APP_DIR}/.env"
+BOT_MODE=${BOT_MODE}
 TELEGRAM_BOT_TOKEN=${BOT_TOKEN}
 TELEGRAM_ADMIN_ID=${ADMIN_ID}
 SERVER_NAME=${SERVER_NAME}
 DISK_PATH=/host
+AGENT_HOST=0.0.0.0
+AGENT_PORT=${AGENT_PORT}
+AGENT_SECRET=${AGENT_SECRET}
 CPU_THRESHOLD=85
 RAM_THRESHOLD=85
 DISK_THRESHOLD=90
 ALERT_INTERVAL_SEC=300
 ALERT_COOLDOWN_SEC=1800
+WATCHDOG_INTERVAL_SEC=60
 SECURITY_ENABLED=true
 SECURITY_MAX_ATTEMPTS=5
 SECURITY_WINDOW_SEC=300
@@ -81,24 +114,32 @@ ${DOCKER_CMD} compose up -d --build
 
 echo ""
 echo "========================================================"
-echo "  SELESAI! Container tg-monitor sudah berjalan."
+echo "  SELESAI! Container tg-monitor (${BOT_MODE}) sudah berjalan."
 echo "========================================================"
-echo "• Cek Telegram dan kirim /start atau /status"
 echo "• Lihat log: ${DOCKER_CMD} logs -f tg-monitor"
-if [[ "${GCP_ENABLED}" == "true" ]]; then
+
+if [[ "${BOT_MODE}" == "agent" ]]; then
+  PUB_IP="$(curl -fsS --max-time 3 https://api.ipify.org 2>/dev/null || echo 'IP_SERVER_INI')"
   echo ""
-  echo "PENTING (GCP Billing):"
-  echo "  Simpan JSON key Service Account ke: ${APP_DIR}/secrets/gcp-key.json"
-  echo "  Lalu jalankan:"
-  echo "    chmod 600 ${APP_DIR}/secrets/gcp-key.json && ${DOCKER_CMD} compose -f ${APP_DIR}/docker-compose.yml restart"
-fi
-if [[ "${OCI_ENABLED}" == "true" ]]; then
+  echo "LANGKAH SELANJUTNYA — Daftarkan Agent ini di Bot Telegram Master:"
+  echo "  1. Pastikan port ${AGENT_PORT} hanya dibuka untuk IP Master (atau via Tailscale)."
+  echo "  2. Di Telegram, tap '🖥 Kelola Server' -> '➕ Tambah Server Baru', lalu kirim:"
   echo ""
-  echo "PENTING (OCI Billing):"
-  echo "  1. Simpan file config OCI ke: ${APP_DIR}/secrets/oci/config"
-  echo "  2. Simpan private key (.pem) ke: ${APP_DIR}/secrets/oci/oci_api_key.pem"
-  echo "  3. Di dalam ${APP_DIR}/secrets/oci/config, pastikan baris key_file berisi:"
-  echo "       key_file=/app/secrets/oci/oci_api_key.pem"
-  echo "  4. Jalankan:"
-  echo "       chmod 600 ${APP_DIR}/secrets/oci/* && ${DOCKER_CMD} compose -f ${APP_DIR}/docker-compose.yml restart"
+  echo "     ${SERVER_NAME} | http://${PUB_IP}:${AGENT_PORT} | ${AGENT_SECRET}"
+  echo ""
+else
+  echo "• Buka Telegram dan kirim /menu atau /start"
+  if [[ "${GCP_ENABLED}" == "true" ]]; then
+    echo ""
+    echo "PENTING (GCP Billing):"
+    echo "  Simpan JSON key ke: ${APP_DIR}/secrets/gcp-key.json"
+    echo "  Lalu: chmod 600 ${APP_DIR}/secrets/gcp-key.json && ${DOCKER_CMD} compose -f ${APP_DIR}/docker-compose.yml restart"
+  fi
+  if [[ "${OCI_ENABLED}" == "true" ]]; then
+    echo ""
+    echo "PENTING (OCI Billing):"
+    echo "  Simpan config ke: ${APP_DIR}/secrets/oci/config (key_file=/app/secrets/oci/oci_api_key.pem)"
+    echo "  Simpan private key ke: ${APP_DIR}/secrets/oci/oci_api_key.pem"
+    echo "  Lalu: chmod 600 ${APP_DIR}/secrets/oci/* && ${DOCKER_CMD} compose -f ${APP_DIR}/docker-compose.yml restart"
+  fi
 fi

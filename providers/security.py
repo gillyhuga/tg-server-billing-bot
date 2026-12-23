@@ -227,6 +227,9 @@ class AuthLogMonitor:
         self._failed_hits: dict[str, deque[float]] = defaultdict(deque)
         self._initialized = False
 
+    def set_alert_ssh_login(self, enabled: bool) -> None:
+        self._alert_ssh_login = enabled
+
     def _init_position(self) -> None:
         """Start at EOF so historical log lines do not trigger false alerts on startup."""
         if not os.path.isfile(self._log_path):
