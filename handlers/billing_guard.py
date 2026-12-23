@@ -56,8 +56,9 @@ async def _run_shutdown_for_provider(
 
     include_master, remotes = await _find_target_servers(cfg, registry, provider_key)
     lines = [
-        f"<b>🛑⚡ [AUTO-SHUTDOWN AKTIF — {provider_key.upper()}]</b>",
-        f"• Alasan: {escape(reason)}",
+        f"<b>🛑⚡ MEMATIKAN SERVER OTOMATIS ({provider_key.upper()})</b>",
+        "━━━━━━━━━━━━━━━",
+        f"• <b>Alasan:</b> {escape(reason)}",
         "",
     ]
 
@@ -71,9 +72,9 @@ async def _run_shutdown_for_provider(
             lines.append(f"• ❌ <b>{escape(srv.name)}</b>: <code>{escape(str(exc))}</code>")
 
     if include_master:
-        lines.append(f"• ⏳ <b>{escape(cfg.server_name)} (Master)</b>: Graceful shutdown dalam 5 detik...")
+        lines.append(f"• ⏳ <b>{escape(cfg.server_name)} (Utama)</b>: Mematikan server dengan aman dalam 5 detik...")
     elif not remotes:
-        lines.append("• Tidak ada server yang cocok dengan cloud provider ini.")
+        lines.append("• Tidak ada server yang cocok dengan penyedia cloud ini.")
 
     await context.bot.send_message(
         chat_id=cfg.admin_id,
@@ -88,7 +89,7 @@ async def _run_shutdown_for_provider(
 async def execute_billing_shutdown_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     data = context.job.data or {}
     provider_key = data.get("provider_key", "")
-    reason = data.get("reason", "Billing melewati batas")
+    reason = data.get("reason", "Tagihan melewati batas")
     pending: dict = context.application.bot_data.setdefault("pending_shutdowns", {})
     pending.pop(provider_key, None)
     await _run_shutdown_for_provider(context, provider_key, reason)
@@ -144,12 +145,12 @@ async def check_billing_guard(context: ContextTypes.DEFAULT_TYPE) -> None:
         include_master, remotes = await _find_target_servers(cfg, registry, key)
         target_names = [srv.name for srv in remotes]
         if include_master:
-            target_names.append(f"{cfg.server_name} (Master)")
+            target_names.append(f"{cfg.server_name} (Utama)")
         targets_text = ", ".join(target_names) if target_names else "Belum ada server terdeteksi"
 
         countdown_sec = cfg.billing_shutdown_countdown_sec
         countdown_min = max(1, round(countdown_sec / 60))
-        reason = f"Net tagihan {summary.provider_name} ({summary.net_cost:,.2f} {summary.currency}) >= batas {limit_val:,.2f}"
+        reason = f"Tagihan bersih {summary.provider_name} ({summary.net_cost:,.2f} {summary.currency}) >= batas {limit_val:,.2f}"
 
         job_name = f"billing_shutdown_{key}"
         job = context.application.job_queue.run_once(
@@ -162,16 +163,17 @@ async def check_billing_guard(context: ContextTypes.DEFAULT_TYPE) -> None:
 
         keyboard = InlineKeyboardMarkup(
             [
-                [InlineKeyboardButton("❌ Batalkan Shutdown", callback_data=f"bguard:cancel:{key}")],
-                [InlineKeyboardButton("🛑 Matikan Sekarang", callback_data=f"bguard:now:{key}")],
+                [InlineKeyboardButton("❌ Batalkan Mati Otomatis", callback_data=f"bguard:cancel:{key}")],
+                [InlineKeyboardButton("🛑 Matikan Server Sekarang", callback_data=f"bguard:now:{key}")],
             ]
         )
 
         text = (
-            f"<b>💸🚨 [BILLING GUARD ALERT — {escape(summary.provider_name)}]</b>\n\n"
+            f"<b>💸🚨 PERINGATAN TAGIHAN — {escape(summary.provider_name)}</b>\n"
+            f"━━━━━━━━━━━━━━━\n\n"
             f"{summary.format_html(limit_amount=limit_val)}\n\n"
-            f"• Target Shutdown: <code>{escape(targets_text)}</code>\n"
-            f"• ⏳ <b>Auto-Shutdown akan berjalan dalam {countdown_min} menit</b> "
+            f"• <b>Server Target:</b> <code>{escape(targets_text)}</code>\n"
+            f"• ⏳ <b>Server akan dimatikan otomatis dalam {countdown_min} menit</b> "
             f"kecuali kamu menekan tombol <b>Batalkan</b> di bawah."
         )
         await context.bot.send_message(
@@ -204,20 +206,21 @@ async def handle_billing_guard_callback(update: Update, context: ContextTypes.DE
     if action == "cancel":
         suppressed[provider_key] = time.time() + CANCEL_SUPPRESS_SEC
         await query.edit_message_text(
-            f"✅ <b>Auto-Shutdown ({provider_key.upper()}) DIBATALKAN.</b>\n"
-            "Pengecekan auto-shutdown untuk cloud ini ditunda selama 6 jam.\n"
-            "Kamu bisa ubah batas tagihan di menu <b>⚙️ Pengaturan</b>.",
+            f"✅ <b>Mati Otomatis ({provider_key.upper()}) DIBATALKAN</b>\n"
+            "━━━━━━━━━━━━━━━\n"
+            "Pengecekan mati otomatis untuk cloud ini ditunda selama 6 jam.\n"
+            "Kamu bisa mengubah batas tagihan di menu <b>⚙️ Pengaturan</b>.",
             parse_mode=ParseMode.HTML,
         )
         return
 
     if action == "now":
         await query.edit_message_text(
-            f"🛑 <b>Menjalankan graceful shutdown ({provider_key.upper()}) sekarang...</b>",
+            f"🛑 <b>Mematikan server ({provider_key.upper()}) dengan aman sekarang...</b>",
             parse_mode=ParseMode.HTML,
         )
         await _run_shutdown_for_provider(
             context,
             provider_key,
-            f"Konfirmasi manual Billing Guard ({provider_key.upper()})",
+            f"Konfirmasi manual Penjaga Tagihan ({provider_key.upper()})",
         )

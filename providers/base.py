@@ -1,4 +1,4 @@
-"""Base interfaces and data models for cloud billing providers."""
+"""Base interfaces and data models for cloud billing providers (Indonesian UI)."""
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -28,37 +28,37 @@ class BillingSummary:
         return self.net_cost > 0.01
 
     def format_html(self, limit_amount: float | None = None) -> str:
-        header = f"<b>{escape(self.provider_name)} Billing (Bulan Ini)</b>"
+        header = f"<b>💰 Laporan Biaya — {escape(self.provider_name)} (Bulan Ini)</b>"
         if self.note:
-            return f"{header}\n{escape(self.note)}"
+            return f"{header}\n━━━━━━━━━━━━━━━\n{escape(self.note)}"
 
         if self.exceeds_free_tier:
             status_line = (
-                f"⚠️ <b>MELEBIHI Free Tier / Credit</b> "
+                f"⚠️ <b>Melebihi Batas Gratis / Kredit</b> "
                 f"(<code>{self.net_cost:,.2f} {escape(self.currency)}</code>)"
             )
         else:
-            status_line = "✅ <b>MASIH DALAM Free Tier / Credit</b> (<code>0.00</code>)"
+            status_line = "✅ <b>Masih Dalam Batas Gratis / Kredit</b> (<code>0.00</code>)"
 
-        lines = [header, f"• Status: {status_line}"]
+        lines = [header, "━━━━━━━━━━━━━━━", f"• <b>Status:</b> {status_line}"]
         if self.gross_cost is not None:
-            lines.append(f"• Pemakaian Gross: <code>{self.gross_cost:,.2f} {escape(self.currency)}</code>")
+            lines.append(f"• <b>Total Kotor:</b> <code>{self.gross_cost:,.2f} {escape(self.currency)}</code>")
         if self.credits is not None:
-            lines.append(f"• Potongan Credits / Free Tier: <code>{self.credits:,.2f} {escape(self.currency)}</code>")
-        lines.append(f"• <b>Net Tagihan: <code>{self.net_cost:,.2f} {escape(self.currency)}</code></b>")
+            lines.append(f"• <b>Potongan Kredit / Gratis:</b> <code>{self.credits:,.2f} {escape(self.currency)}</code>")
+        lines.append(f"• <b>Tagihan Bersih:</b> <code>{self.net_cost:,.2f} {escape(self.currency)}</code>")
 
         if limit_amount is not None and limit_amount > 0:
-            lines.append(f"• Batas Auto-Shutdown: <code>{limit_amount:,.2f} {escape(self.currency)}</code>")
+            lines.append(f"• <b>Batas Mati Otomatis:</b> <code>{limit_amount:,.2f} {escape(self.currency)}</code>")
 
         if self.credit_items:
             lines.append("")
-            lines.append("<b>Rincian Credits / Free Tier:</b>")
+            lines.append("<b>Rincian Kredit / Kuota Gratis:</b>")
             for c in self.credit_items:
                 lines.append(f"• {escape(c.service_name)}: <code>{c.amount:,.2f} {escape(self.currency)}</code>")
 
         if self.items:
             lines.append("")
-            lines.append("<b>Rincian per Layanan (Net):</b>")
+            lines.append("<b>Rincian Biaya per Layanan:</b>")
             for item in self.items:
                 lines.append(
                     f"• {escape(item.service_name)}: <code>{item.amount:,.2f} {escape(self.currency)}</code>"

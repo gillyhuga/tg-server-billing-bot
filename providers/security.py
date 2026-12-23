@@ -99,7 +99,7 @@ def _detect_attacker_cloud(isp: str, org: str, asn: str, reverse: str) -> str:
 def lookup_ip_source(ip_str: str) -> str:
     """Lookup attacker geolocation, cloud/VPS provider, ASN, and network type."""
     if is_private_or_loopback(ip_str):
-        return "Local / Private Network"
+        return "Jaringan Lokal / Privat"
     url = f"http://ip-api.com/json/{ip_str}?fields=status,country,city,isp,org,as,hosting,proxy,reverse"
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "tg-monitor-bot/1.0"})
@@ -107,22 +107,22 @@ def lookup_ip_source(ip_str: str) -> str:
             data = json.loads(resp.read().decode("utf-8", errors="ignore"))
         if data.get("status") == "success":
             loc_parts = [p for p in [data.get("city"), data.get("country")] if p]
-            loc = ", ".join(loc_parts) if loc_parts else "Unknown"
+            loc = ", ".join(loc_parts) if loc_parts else "Lokasi tidak diketahui"
             isp = (data.get("isp") or "").strip()
             org = (data.get("org") or "").strip()
             asn = (data.get("as") or "").strip()
             reverse = (data.get("reverse") or "").strip()
 
-            provider = org or isp or "Unknown ISP"
+            provider = org or isp or "ISP tidak diketahui"
             cloud_tag = _detect_attacker_cloud(isp, org, asn, reverse)
 
             net_flags = []
             if data.get("hosting"):
-                net_flags.append("VPS/Datacenter")
+                net_flags.append("VPS / Pusat Data")
             if data.get("proxy"):
-                net_flags.append("VPN/Proxy")
+                net_flags.append("VPN / Proksi")
             if not net_flags:
-                net_flags.append("ISP/Residential")
+                net_flags.append("ISP / Rumahan")
             flags_str = ", ".join(net_flags)
 
             source_label = f"{cloud_tag} — {provider}" if cloud_tag and cloud_tag.lower() not in provider.lower() else provider
@@ -136,7 +136,7 @@ def lookup_ip_source(ip_str: str) -> str:
             return result
     except Exception:
         pass
-    return "Unknown (lookup gagal/timeout)"
+    return "Tidak diketahui (gagal cek asal IP)"
 
 
 class FirewallManager:
@@ -351,11 +351,11 @@ class AuthLogMonitor:
             matched = None
             reason_label = ""
             for regex, label in (
-                (RE_FAILED_PASSWORD, "SSH Failed Password"),
-                (RE_INVALID_USER, "SSH Invalid User"),
-                (RE_MAX_AUTH, "SSH Max Auth Exceeded"),
-                (RE_CONN_CLOSED_PREAUTH, "SSH Pre-Auth Spam"),
-                (RE_AUTH_FAILURE, "PAM Auth Failure"),
+                (RE_FAILED_PASSWORD, "Gagal Sandi SSH"),
+                (RE_INVALID_USER, "Pengguna SSH Tidak Valid"),
+                (RE_MAX_AUTH, "Batas Percobaan Login SSH Terlampaui"),
+                (RE_CONN_CLOSED_PREAUTH, "Spam Pra-Autentikasi SSH"),
+                (RE_AUTH_FAILURE, "Gagal Autentikasi PAM"),
             ):
                 m = regex.search(line)
                 if m:
@@ -367,7 +367,7 @@ class AuthLogMonitor:
                 continue
 
             ip = matched.group("ip")
-            user = matched.groupdict().get("user") or "unknown"
+            user = matched.groupdict().get("user") or "tidak diketahui"
             if not is_valid_ip(ip) or self._firewall.is_whitelisted(ip) or self._firewall.is_blocked(ip):
                 continue
 
