@@ -1,4 +1,4 @@
-"""Telegram slash command handlers (/start, /menu, /status, /top, /billing, /servers, /add_server, /del_server, /set_alert)."""
+"""Telegram slash command handlers (minimalist English UI)."""
 
 import asyncio
 from html import escape
@@ -37,28 +37,28 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data.pop("pending_action", None)
     await update.message.reply_text(
-        "Aksi dibatalkan.",
+        "Action canceled.",
         reply_markup=build_main_menu_keyboard(),
     )
 
 
 @admin_only
 async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    msg = await update.message.reply_text("Mengambil status semua server...")
+    msg = await update.message.reply_text("Fetching server status...")
     text = await collect_all_status(context)
     await msg.edit_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
 
 
 @admin_only
 async def cmd_top(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    msg = await update.message.reply_text("Mengambil top proses semua server...")
+    msg = await update.message.reply_text("Fetching top processes...")
     text = await collect_all_top(context)
     await msg.edit_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
 
 
 @admin_only
 async def cmd_billing(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    msg = await update.message.reply_text("Mengambil data billing...")
+    msg = await update.message.reply_text("Fetching cloud billing...")
     text = await collect_all_billing(context)
     await msg.edit_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
 
@@ -79,7 +79,7 @@ async def cmd_add_server(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     registry: ServerRegistry = context.application.bot_data["server_registry"]
     if len(context.args) < 3:
         await update.message.reply_text(
-            "Format: <code>/add_server NamaServer http://IP:9100 AGENT_SECRET</code>",
+            "Usage: <code>/add_server ServerName http://IP:9100 AGENT_SECRET</code>",
             parse_mode=ParseMode.HTML,
         )
         return
@@ -92,13 +92,13 @@ async def cmd_add_server(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     srv = registry.add(name, url, secret)
     ok, info = await asyncio.to_thread(ping_agent, srv)
-    status = f"✅ ONLINE ({escape(info)})" if ok else f"⚠️ Tersimpan, koneksi gagal: <code>{escape(info)}</code>"
+    status = f"ONLINE ({escape(info)})" if ok else f"Saved, connection failed: <code>{escape(info)}</code>"
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=(
-            f"<b>Server Ditambahkan: {escape(srv.name)}</b>\n"
-            f"• URL: <code>{escape(srv.url)}</code>\n"
-            f"• Status: {status}"
+            f"<b>Server Added: {escape(srv.name)}</b>\n"
+            f"• <b>Endpoint:</b> <code>{escape(srv.url)}</code>\n"
+            f"• <b>Status:</b> {status}"
         ),
         reply_markup=build_servers_keyboard(registry),
         parse_mode=ParseMode.HTML,
@@ -109,11 +109,11 @@ async def cmd_add_server(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 async def cmd_del_server(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     registry: ServerRegistry = context.application.bot_data["server_registry"]
     if not context.args:
-        await update.message.reply_text("Format: <code>/del_server NamaServer</code>", parse_mode=ParseMode.HTML)
+        await update.message.reply_text("Usage: <code>/del_server ServerName</code>", parse_mode=ParseMode.HTML)
         return
     name = context.args[0]
     ok = registry.remove(name)
-    text = f"✅ Server <b>{escape(name)}</b> dihapus." if ok else f"Server <b>{escape(name)}</b> tidak ditemukan."
+    text = f"Removed server <b>{escape(name)}</b>." if ok else f"Server <b>{escape(name)}</b> not found."
     await update.message.reply_text(text, reply_markup=build_servers_keyboard(registry), parse_mode=ParseMode.HTML)
 
 
@@ -122,7 +122,7 @@ async def cmd_set_alert(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     settings: RuntimeSettings = context.application.bot_data["runtime_settings"]
     if len(context.args) != 2:
         await update.message.reply_text(
-            "Format: <code>/set_alert cpu|ram|disk 85</code>",
+            "Usage: <code>/set_alert cpu|ram|disk 85</code>",
             parse_mode=ParseMode.HTML,
         )
         return
@@ -130,7 +130,7 @@ async def cmd_set_alert(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     metric = context.args[0].lower()
     mapping = {"cpu": "cpu_threshold", "ram": "ram_threshold", "disk": "disk_threshold"}
     if metric not in mapping:
-        await update.message.reply_text("Pilih metric: <code>cpu</code>, <code>ram</code>, atau <code>disk</code>.", parse_mode=ParseMode.HTML)
+        await update.message.reply_text("Choose metric: <code>cpu</code>, <code>ram</code>, or <code>disk</code>.", parse_mode=ParseMode.HTML)
         return
 
     try:
@@ -138,12 +138,12 @@ async def cmd_set_alert(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         if not (10 <= val <= 99):
             raise ValueError
     except ValueError:
-        await update.message.reply_text("Nilai harus angka 10–99.", parse_mode=ParseMode.HTML)
+        await update.message.reply_text("Value must be between 10 and 99.", parse_mode=ParseMode.HTML)
         return
 
     settings.set(mapping[metric], val)
     await update.message.reply_text(
-        f"✅ Batas alert <b>{metric.upper()}</b> diubah menjadi <code>{val:.0f}%</code>.",
+        f"Updated <b>{metric.upper()}</b> alert threshold to <code>{val:.0f}%</code>.",
         reply_markup=build_main_menu_keyboard(),
         parse_mode=ParseMode.HTML,
     )
@@ -154,7 +154,7 @@ async def cmd_set_billing_limit(update: Update, context: ContextTypes.DEFAULT_TY
     settings: RuntimeSettings = context.application.bot_data["runtime_settings"]
     if len(context.args) != 2:
         await update.message.reply_text(
-            "Format: <code>/set_billing_limit gcp|oci 1.5</code> (isi <code>0</code> untuk nonaktifkan)",
+            "Usage: <code>/set_billing_limit gcp|oci 1.5</code> (set <code>0</code> to disable)",
             parse_mode=ParseMode.HTML,
         )
         return
@@ -162,7 +162,7 @@ async def cmd_set_billing_limit(update: Update, context: ContextTypes.DEFAULT_TY
     cloud = context.args[0].lower()
     mapping = {"gcp": "gcp_billing_limit", "oci": "oci_billing_limit"}
     if cloud not in mapping:
-        await update.message.reply_text("Pilih cloud: <code>gcp</code> atau <code>oci</code>.", parse_mode=ParseMode.HTML)
+        await update.message.reply_text("Choose provider: <code>gcp</code> or <code>oci</code>.", parse_mode=ParseMode.HTML)
         return
 
     try:
@@ -170,13 +170,13 @@ async def cmd_set_billing_limit(update: Update, context: ContextTypes.DEFAULT_TY
         if val < 0:
             raise ValueError
     except ValueError:
-        await update.message.reply_text("Masukkan angka ≥ 0 (contoh: <code>1</code> atau <code>5</code>).", parse_mode=ParseMode.HTML)
+        await update.message.reply_text("Enter a number >= 0 (e.g. <code>1</code> or <code>5</code>).", parse_mode=ParseMode.HTML)
         return
 
     settings.set(mapping[cloud], val)
-    desc = "Dinonaktifkan (0)" if val == 0 else f"${val:,.2f}"
+    desc = "Disabled (0)" if val == 0 else f"${val:,.2f}"
     await update.message.reply_text(
-        f"✅ Batas Auto-Shutdown Billing <b>{cloud.upper()}</b> diubah menjadi <code>{desc}</code>.",
+        f"Updated <b>{cloud.upper()}</b> billing auto-shutdown limit to <code>{desc}</code>.",
         reply_markup=build_main_menu_keyboard(),
         parse_mode=ParseMode.HTML,
     )

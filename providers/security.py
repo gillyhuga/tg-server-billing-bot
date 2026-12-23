@@ -99,7 +99,7 @@ def _detect_attacker_cloud(isp: str, org: str, asn: str, reverse: str) -> str:
 def lookup_ip_source(ip_str: str) -> str:
     """Lookup attacker geolocation, cloud/VPS provider, ASN, and network type."""
     if is_private_or_loopback(ip_str):
-        return "Jaringan Lokal / Privat"
+        return "Local / Private Network"
     url = f"http://ip-api.com/json/{ip_str}?fields=status,country,city,isp,org,as,hosting,proxy,reverse"
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "tg-monitor-bot/1.0"})
@@ -107,22 +107,22 @@ def lookup_ip_source(ip_str: str) -> str:
             data = json.loads(resp.read().decode("utf-8", errors="ignore"))
         if data.get("status") == "success":
             loc_parts = [p for p in [data.get("city"), data.get("country")] if p]
-            loc = ", ".join(loc_parts) if loc_parts else "Lokasi tidak diketahui"
+            loc = ", ".join(loc_parts) if loc_parts else "Unknown"
             isp = (data.get("isp") or "").strip()
             org = (data.get("org") or "").strip()
             asn = (data.get("as") or "").strip()
             reverse = (data.get("reverse") or "").strip()
 
-            provider = org or isp or "ISP tidak diketahui"
+            provider = org or isp or "Unknown ISP"
             cloud_tag = _detect_attacker_cloud(isp, org, asn, reverse)
 
             net_flags = []
             if data.get("hosting"):
-                net_flags.append("VPS / Pusat Data")
+                net_flags.append("VPS/Datacenter")
             if data.get("proxy"):
-                net_flags.append("VPN / Proksi")
+                net_flags.append("VPN/Proxy")
             if not net_flags:
-                net_flags.append("ISP / Rumahan")
+                net_flags.append("ISP/Residential")
             flags_str = ", ".join(net_flags)
 
             source_label = f"{cloud_tag} — {provider}" if cloud_tag and cloud_tag.lower() not in provider.lower() else provider
@@ -136,7 +136,7 @@ def lookup_ip_source(ip_str: str) -> str:
             return result
     except Exception:
         pass
-    return "Tidak diketahui (gagal cek asal IP)"
+    return "Unknown (lookup failed)"
 
 
 class FirewallManager:
@@ -185,7 +185,7 @@ class FirewallManager:
                 return True, ""
             return False, (res.stderr or res.stdout or "iptables error").strip()
         except FileNotFoundError:
-            return False, "iptables tidak ditemukan (install iptables atau cek container)"
+            return False, "iptables not found"
         except Exception as exc:
             return False, str(exc)
 
@@ -208,18 +208,18 @@ class FirewallManager:
 
     def add_whitelist(self, ip_str: str) -> tuple[bool, str]:
         if not is_valid_ip(ip_str):
-            return False, "Format IP tidak valid."
+            return False, "Invalid IP address format."
         self._whitelist.add(ip_str)
         if ip_str in self._blocked:
             self.unblock_ip(ip_str)
         self._save_state()
-        return True, f"IP {ip_str} ditambahkan ke whitelist."
+        return True, f"Added {ip_str} to whitelist."
 
     def block_ip(self, ip_str: str, reason: str, source: str = "manual", ip_origin: str = "") -> tuple[bool, str]:
         if not is_valid_ip(ip_str):
-            return False, "Format IP tidak valid."
+            return False, "Invalid IP address format."
         if self.is_whitelisted(ip_str):
-            return False, f"IP {ip_str} ada di whitelist / jaringan lokal, tidak diblokir."
+            return False, f"IP {ip_str} is whitelisted or private; skipped."
 
         if not self._is_rule_present(ip_str):
             cmd = self._ipt_cmd(ip_str)
@@ -234,11 +234,11 @@ class FirewallManager:
             "blocked_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
         }
         self._save_state()
-        return True, f"IP {ip_str} berhasil diblokir via iptables."
+        return True, f"Blocked {ip_str} via iptables."
 
     def unblock_ip(self, ip_str: str) -> tuple[bool, str]:
         if not is_valid_ip(ip_str):
-            return False, "Format IP tidak valid."
+            return False, "Invalid IP address format."
 
         cmd = self._ipt_cmd(ip_str)
         removed_any = False
@@ -251,8 +251,8 @@ class FirewallManager:
         was_tracked = self._blocked.pop(ip_str, None) is not None
         self._save_state()
         if removed_any or was_tracked:
-            return True, f"Blokir IP {ip_str} berhasil dibuka."
-        return False, f"IP {ip_str} tidak sedang diblokir."
+            return True, f"Unblocked {ip_str}."
+        return False, f"IP {ip_str} is not currently blocked."
 
     def list_blocked(self) -> dict[str, dict]:
         return dict(self._blocked)
@@ -341,7 +341,7 @@ class AuthLogMonitor:
                             ip=ip,
                             source_service=f"SSH ({os.path.basename(self._log_path)})",
                             target_user=user,
-                            details=f"Login SSH berhasil via {method}",
+                            details=f"Authenticated via {method}",
                             ip_origin=lookup_ip_source(ip),
                         )
                     )
@@ -351,11 +351,11 @@ class AuthLogMonitor:
             matched = None
             reason_label = ""
             for regex, label in (
-                (RE_FAILED_PASSWORD, "Gagal Sandi SSH"),
-                (RE_INVALID_USER, "Pengguna SSH Tidak Valid"),
-                (RE_MAX_AUTH, "Batas Percobaan Login SSH Terlampaui"),
-                (RE_CONN_CLOSED_PREAUTH, "Spam Pra-Autentikasi SSH"),
-                (RE_AUTH_FAILURE, "Gagal Autentikasi PAM"),
+                (RE_FAILED_PASSWORD, "SSH Failed Password"),
+                (RE_INVALID_USER, "SSH Invalid User"),
+                (RE_MAX_AUTH, "SSH Max Auth Exceeded"),
+                (RE_CONN_CLOSED_PREAUTH, "SSH Pre-Auth Spam"),
+                (RE_AUTH_FAILURE, "PAM Auth Failure"),
             ):
                 m = regex.search(line)
                 if m:
@@ -367,7 +367,7 @@ class AuthLogMonitor:
                 continue
 
             ip = matched.group("ip")
-            user = matched.groupdict().get("user") or "tidak diketahui"
+            user = matched.groupdict().get("user") or "unknown"
             if not is_valid_ip(ip) or self._firewall.is_whitelisted(ip) or self._firewall.is_blocked(ip):
                 continue
 

@@ -25,17 +25,17 @@ async def check_server_alerts(context: ContextTypes.DEFAULT_TYPE) -> None:
     warnings: list[str] = []
 
     if metrics.cpu_pct >= cpu_thr:
-        warnings.append(f"CPU tinggi: {metrics.cpu_pct:.1f}% (batas {cpu_thr:.0f}%)")
+        warnings.append(f"High CPU: {metrics.cpu_pct:.1f}% (limit {cpu_thr:.0f}%)")
     if metrics.ram_pct >= ram_thr:
-        warnings.append(f"RAM tinggi: {metrics.ram_pct:.1f}% (batas {ram_thr:.0f}%)")
+        warnings.append(f"High RAM: {metrics.ram_pct:.1f}% (limit {ram_thr:.0f}%)")
     if metrics.disk_pct >= disk_thr:
-        warnings.append(f"Penyimpanan hampir penuh: {metrics.disk_pct:.1f}% (batas {disk_thr:.0f}%)")
+        warnings.append(f"High Disk: {metrics.disk_pct:.1f}% (limit {disk_thr:.0f}%)")
 
     now = time.time()
     if warnings and (now - last_alert_time >= cfg.alert_cooldown_sec):
         context.application.bot_data["last_alert_time"] = now
         alert_text = (
-            f"<b>🔥📊 PERINGATAN SUMBER DAYA — {escape(cfg.server_name)}</b>\n"
+            f"<b>🔥 [RESOURCE ALERT: {escape(cfg.server_name)}]</b>\n"
             f"━━━━━━━━━━━━━━━\n"
             f"• <b>Cloud:</b> <code>{escape(cfg.cloud_provider)}</code>\n"
             + "\n".join(f"• {escape(w)}" for w in warnings)
@@ -59,32 +59,32 @@ async def check_security_events(context: ContextTypes.DEFAULT_TYPE) -> None:
     for ev in events:
         if ev.kind == "blocked":
             status_line = (
-                "Diblokir Otomatis (<code>iptables DROP</code>)"
+                "Auto-Blocked (<code>iptables DROP</code>)"
                 if ev.blocked_ok
-                else f"Gagal Blokir (<code>{escape(ev.block_error)}</code>)"
+                else f"Block Failed (<code>{escape(ev.block_error)}</code>)"
             )
             text = (
-                f"<b>🛡️🚫 KEAMANAN — BLOKIR OTOMATIS</b>\n"
+                f"<b>🛡 [SECURITY: IP BLOCKED]</b>\n"
                 f"━━━━━━━━━━━━━━━\n"
-                f"• <b>Server Target:</b> {escape(cfg.server_name)} (<code>{escape(cfg.cloud_provider)}</code>)\n"
-                f"• <b>IP Penyerang:</b> <code>{escape(ev.ip)}</code>\n"
-                f"• <b>Sumber Penyerang:</b> {escape(ev.ip_origin)}\n"
-                f"• <b>Layanan:</b> <code>{escape(ev.source_service)}</code>\n"
-                f"• <b>Jenis Serangan:</b> {escape(ev.details)} (<code>{ev.attempts}x</code> percobaan)\n"
-                f"• <b>Pengguna Target:</b> <code>{escape(ev.target_user)}</code>\n"
-                f"• <b>Tindakan:</b> {status_line}\n\n"
-                f"Jika salah blokir, kirim: <code>/unblock {escape(ev.ip)}</code>"
+                f"• <b>Target Server:</b> {escape(cfg.server_name)} (<code>{escape(cfg.cloud_provider)}</code>)\n"
+                f"• <b>Attacker IP:</b> <code>{escape(ev.ip)}</code>\n"
+                f"• <b>Attacker Source:</b> {escape(ev.ip_origin)}\n"
+                f"• <b>Service:</b> <code>{escape(ev.source_service)}</code>\n"
+                f"• <b>Event:</b> {escape(ev.details)} (<code>{ev.attempts}x</code>)\n"
+                f"• <b>Target User:</b> <code>{escape(ev.target_user)}</code>\n"
+                f"• <b>Action:</b> {status_line}\n\n"
+                f"Unblock: <code>/unblock {escape(ev.ip)}</code>"
             )
         elif ev.kind == "ssh_login":
             text = (
-                f"<b>🔑👤 LOGIN SSH TERDETEKSI</b>\n"
+                f"<b>🔑 [SSH LOGIN]</b>\n"
                 f"━━━━━━━━━━━━━━━\n"
-                f"• <b>Server Target:</b> {escape(cfg.server_name)} (<code>{escape(cfg.cloud_provider)}</code>)\n"
-                f"• <b>Pengguna:</b> <code>{escape(ev.target_user)}</code>\n"
-                f"• <b>IP Masuk:</b> <code>{escape(ev.ip)}</code>\n"
-                f"• <b>Sumber IP:</b> {escape(ev.ip_origin)}\n"
-                f"• <b>Layanan:</b> <code>{escape(ev.source_service)}</code> ({escape(ev.details)})\n\n"
-                f"Jika bukan kamu, segera blokir: <code>/block {escape(ev.ip)} Akses Tidak Sah</code>"
+                f"• <b>Target Server:</b> {escape(cfg.server_name)} (<code>{escape(cfg.cloud_provider)}</code>)\n"
+                f"• <b>User:</b> <code>{escape(ev.target_user)}</code>\n"
+                f"• <b>Source IP:</b> <code>{escape(ev.ip)}</code>\n"
+                f"• <b>Origin:</b> {escape(ev.ip_origin)}\n"
+                f"• <b>Details:</b> <code>{escape(ev.source_service)}</code> ({escape(ev.details)})\n\n"
+                f"If unauthorized: <code>/block {escape(ev.ip)} Intrusion</code>"
             )
         else:
             continue
@@ -114,11 +114,10 @@ async def check_remote_watchdog(context: ContextTypes.DEFAULT_TYPE) -> None:
             await context.bot.send_message(
                 chat_id=cfg.admin_id,
                 text=(
-                    f"<b>🔴💀 SERVER MATI / TIDAK TERJANGKAU</b>\n"
+                    f"<b>🔴 [SERVER DOWN: {escape(srv.name)}]</b>\n"
                     f"━━━━━━━━━━━━━━━\n"
-                    f"• <b>Server:</b> {escape(srv.name)}\n"
-                    f"• <b>Alamat:</b> <code>{escape(srv.url)}</code>\n"
-                    f"• <b>Keterangan:</b> <code>{escape(info)}</code>"
+                    f"• <b>Endpoint:</b> <code>{escape(srv.url)}</code>\n"
+                    f"• <b>Error:</b> <code>{escape(info)}</code>"
                 ),
                 parse_mode=ParseMode.HTML,
             )
@@ -126,10 +125,9 @@ async def check_remote_watchdog(context: ContextTypes.DEFAULT_TYPE) -> None:
             await context.bot.send_message(
                 chat_id=cfg.admin_id,
                 text=(
-                    f"<b>🟢✅ SERVER KEMBALI AKTIF</b>\n"
+                    f"<b>🟢 [SERVER ONLINE: {escape(srv.name)}]</b>\n"
                     f"━━━━━━━━━━━━━━━\n"
-                    f"• <b>Server:</b> {escape(srv.name)}\n"
-                    f"• <b>Alamat:</b> <code>{escape(srv.url)}</code>"
+                    f"• <b>Endpoint:</b> <code>{escape(srv.url)}</code>"
                 ),
                 parse_mode=ParseMode.HTML,
             )

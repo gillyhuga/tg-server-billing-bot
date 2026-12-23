@@ -1,4 +1,4 @@
-"""Interactive Telegram InlineKeyboard menus and guided configuration flows (Indonesian UI)."""
+"""Interactive Telegram InlineKeyboard menus and guided configuration flows (minimalist English UI)."""
 
 import asyncio
 from html import escape
@@ -28,16 +28,16 @@ def build_main_menu_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
             [
-                InlineKeyboardButton("📊 Status Server", callback_data="menu:status"),
-                InlineKeyboardButton("🔝 Proses Teratas", callback_data="menu:top"),
+                InlineKeyboardButton("Server Status", callback_data="menu:status"),
+                InlineKeyboardButton("Top Processes", callback_data="menu:top"),
             ],
             [
-                InlineKeyboardButton("💰 Laporan Biaya", callback_data="menu:billing"),
-                InlineKeyboardButton("🛡️ Keamanan & IP", callback_data="menu:security"),
+                InlineKeyboardButton("Cloud Billing", callback_data="menu:billing"),
+                InlineKeyboardButton("Security & IPs", callback_data="menu:security"),
             ],
             [
-                InlineKeyboardButton("🖥️ Kelola Server", callback_data="menu:servers"),
-                InlineKeyboardButton("⚙️ Pengaturan", callback_data="menu:settings"),
+                InlineKeyboardButton("Manage Servers", callback_data="menu:servers"),
+                InlineKeyboardButton("Settings", callback_data="menu:settings"),
             ],
         ]
     )
@@ -45,20 +45,20 @@ def build_main_menu_keyboard() -> InlineKeyboardMarkup:
 
 def build_back_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
-        [[InlineKeyboardButton("⬅️ Kembali ke Menu Utama", callback_data="menu:main")]]
+        [[InlineKeyboardButton("Back to Menu", callback_data="menu:main")]]
     )
 
 
 def build_servers_keyboard(registry: ServerRegistry) -> InlineKeyboardMarkup:
     rows = [
-        [InlineKeyboardButton("➕ Tambah Server Baru", callback_data="menu:add_server")],
-        [InlineKeyboardButton("🔄 Tes Koneksi Semua Server", callback_data="menu:test_servers")],
+        [InlineKeyboardButton("+ Add Server", callback_data="menu:add_server")],
+        [InlineKeyboardButton("Test All Connections", callback_data="menu:test_servers")],
     ]
     for srv in registry.list_servers():
         rows.append(
-            [InlineKeyboardButton(f"🗑️ Hapus: {srv.name}", callback_data=f"menu:del_server:{srv.name}")]
+            [InlineKeyboardButton(f"Remove: {srv.name}", callback_data=f"menu:del_server:{srv.name}")]
         )
-    rows.append([InlineKeyboardButton("⬅️ Kembali ke Menu Utama", callback_data="menu:main")])
+    rows.append([InlineKeyboardButton("Back to Menu", callback_data="menu:main")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -66,43 +66,43 @@ def build_settings_keyboard(settings: RuntimeSettings) -> InlineKeyboardMarkup:
     cpu = int(settings.get("cpu_threshold", 85))
     ram = int(settings.get("ram_threshold", 85))
     disk = int(settings.get("disk_threshold", 90))
-    gcp = "Aktif" if settings.get("gcp_enabled", False) else "Nonaktif"
-    oci = "Aktif" if settings.get("oci_enabled", False) else "Nonaktif"
-    ssh_login = "Aktif" if settings.get("security_alert_ssh_login", True) else "Nonaktif"
-    auto_sd = "Aktif" if settings.get("billing_autoshutdown_enabled", True) else "Nonaktif"
+    gcp = "ON" if settings.get("gcp_enabled", False) else "OFF"
+    oci = "ON" if settings.get("oci_enabled", False) else "OFF"
+    ssh_login = "ON" if settings.get("security_alert_ssh_login", True) else "OFF"
+    auto_sd = "ON" if settings.get("billing_autoshutdown_enabled", True) else "OFF"
     gcp_lim = float(settings.get("gcp_billing_limit", 1.0))
     oci_lim = float(settings.get("oci_billing_limit", 1.0))
 
     return InlineKeyboardMarkup(
         [
             [
-                InlineKeyboardButton(f"🎯 Batas CPU: {cpu}%", callback_data="menu:set_thr:cpu_threshold"),
-                InlineKeyboardButton(f"🎯 Batas RAM: {ram}%", callback_data="menu:set_thr:ram_threshold"),
+                InlineKeyboardButton(f"CPU Limit: {cpu}%", callback_data="menu:set_thr:cpu_threshold"),
+                InlineKeyboardButton(f"RAM Limit: {ram}%", callback_data="menu:set_thr:ram_threshold"),
             ],
             [
-                InlineKeyboardButton(f"🎯 Batas Penyimpanan: {disk}%", callback_data="menu:set_thr:disk_threshold"),
+                InlineKeyboardButton(f"Disk Limit: {disk}%", callback_data="menu:set_thr:disk_threshold"),
             ],
             [
-                InlineKeyboardButton(f"☁️ Biaya GCP: {gcp}", callback_data="menu:toggle:gcp_enabled"),
-                InlineKeyboardButton(f"🔴 Biaya OCI: {oci}", callback_data="menu:toggle:oci_enabled"),
+                InlineKeyboardButton(f"GCP Billing: {gcp}", callback_data="menu:toggle:gcp_enabled"),
+                InlineKeyboardButton(f"OCI Billing: {oci}", callback_data="menu:toggle:oci_enabled"),
             ],
             [
-                InlineKeyboardButton(f"💵 Batas GCP: ${gcp_lim:g}", callback_data="menu:set_blimit:gcp_billing_limit"),
-                InlineKeyboardButton(f"💵 Batas OCI: ${oci_lim:g}", callback_data="menu:set_blimit:oci_billing_limit"),
+                InlineKeyboardButton(f"GCP Limit: ${gcp_lim:g}", callback_data="menu:set_blimit:gcp_billing_limit"),
+                InlineKeyboardButton(f"OCI Limit: ${oci_lim:g}", callback_data="menu:set_blimit:oci_billing_limit"),
             ],
             [
                 InlineKeyboardButton(
-                    f"🛑 Mati Otomatis Biaya: {auto_sd}",
+                    f"Billing Auto-Shutdown: {auto_sd}",
                     callback_data="menu:toggle:billing_autoshutdown_enabled",
                 ),
             ],
             [
                 InlineKeyboardButton(
-                    f"🔑 Notif Login SSH: {ssh_login}",
+                    f"SSH Login Alerts: {ssh_login}",
                     callback_data="menu:toggle:security_alert_ssh_login",
                 ),
             ],
-            [InlineKeyboardButton("⬅️ Kembali ke Menu Utama", callback_data="menu:main")],
+            [InlineKeyboardButton("Back to Menu", callback_data="menu:main")],
         ]
     )
 
@@ -110,11 +110,11 @@ def build_settings_keyboard(settings: RuntimeSettings) -> InlineKeyboardMarkup:
 def format_main_menu_text(cfg: Config, registry: ServerRegistry) -> str:
     remote_count = len(registry.list_servers())
     return (
-        f"<b>🎛️ Menu Pemantauan &amp; Keamanan Server</b>\n"
+        f"<b>Server Monitor &amp; Security</b>\n"
         f"━━━━━━━━━━━━━━━\n"
-        f"• <b>Server Utama:</b> <code>{escape(cfg.server_name)}</code> ({escape(cfg.cloud_provider)})\n"
-        f"• <b>Server Tambahan Terdaftar:</b> <code>{remote_count}</code>\n\n"
-        "Silakan pilih menu di bawah ini:"
+        f"• <b>Master:</b> <code>{escape(cfg.server_name)}</code> ({escape(cfg.cloud_provider)})\n"
+        f"• <b>Remote Agents:</b> <code>{remote_count}</code>\n\n"
+        "Select an option below:"
     )
 
 
@@ -123,7 +123,7 @@ async def collect_all_status(context: ContextTypes.DEFAULT_TYPE) -> str:
     registry: ServerRegistry = context.application.bot_data["server_registry"]
 
     local_metrics = await asyncio.to_thread(get_server_metrics, cfg.disk_path)
-    sections = [format_server_status(f"{cfg.server_name} (Utama)", local_metrics)]
+    sections = [format_server_status(f"{cfg.server_name} (Master)", local_metrics)]
 
     for srv in registry.list_servers():
         try:
@@ -131,10 +131,10 @@ async def collect_all_status(context: ContextTypes.DEFAULT_TYPE) -> str:
             sections.append(remote_html)
         except RemoteAgentError as exc:
             sections.append(
-                f"<b>📊 Status Server: {escape(srv.name)}</b>\n"
+                f"<b>Server Status: {escape(srv.name)}</b>\n"
                 f"━━━━━━━━━━━━━━━\n"
-                f"• <b>Kondisi:</b> 🔴 <b>TIDAK TERJANGKAU</b>\n"
-                f"• <b>Keterangan:</b> <code>{escape(str(exc))}</code>"
+                f"• <b>State:</b> OFFLINE\n"
+                f"• <b>Error:</b> <code>{escape(str(exc))}</code>"
             )
 
     return SEP.join(sections)
@@ -145,7 +145,7 @@ async def collect_all_top(context: ContextTypes.DEFAULT_TYPE) -> str:
     registry: ServerRegistry = context.application.bot_data["server_registry"]
 
     local_top = await asyncio.to_thread(get_top_processes, 5)
-    sections = [f"<b>🖥️ {escape(cfg.server_name)} (Utama)</b>\n━━━━━━━━━━━━━━━\n{local_top}"]
+    sections = [f"<b>{escape(cfg.server_name)} (Master)</b>\n━━━━━━━━━━━━━━━\n{local_top}"]
 
     for srv in registry.list_servers():
         try:
@@ -153,7 +153,7 @@ async def collect_all_top(context: ContextTypes.DEFAULT_TYPE) -> str:
             sections.append(remote_html)
         except RemoteAgentError as exc:
             sections.append(
-                f"<b>🖥️ {escape(srv.name)}</b>\n━━━━━━━━━━━━━━━\n• Gagal mengambil daftar proses: <code>{escape(str(exc))}</code>"
+                f"<b>{escape(srv.name)}</b>\n━━━━━━━━━━━━━━━\n• Failed to fetch processes: <code>{escape(str(exc))}</code>"
             )
 
     return SEP.join(sections)
@@ -171,10 +171,10 @@ async def collect_all_billing(context: ContextTypes.DEFAULT_TYPE) -> str:
 
     if not providers:
         return (
-            "<b>💰 Laporan Biaya</b>\n"
+            "<b>Cloud Billing</b>\n"
             "━━━━━━━━━━━━━━━\n"
-            "Belum ada penyedia cloud yang diaktifkan.\n"
-            "Aktifkan lewat menu <b>⚙️ Pengaturan</b> → <b>Biaya GCP</b> / <b>Biaya OCI</b>."
+            "No billing providers are enabled.\n"
+            "Enable GCP or OCI in <b>Settings</b>."
         )
 
     sections = []
@@ -186,7 +186,7 @@ async def collect_all_billing(context: ContextTypes.DEFAULT_TYPE) -> str:
             sections.append(summary.format_html(limit_amount=limit_val))
         except Exception as exc:
             sections.append(
-                f"<b>💰 Gagal Memuat Biaya {escape(provider.name)}</b>\n"
+                f"<b>Billing Error — {escape(provider.name)}</b>\n"
                 f"━━━━━━━━━━━━━━━\n"
                 f"<code>{escape(str(exc))}</code>"
             )
@@ -203,29 +203,29 @@ async def collect_all_security(context: ContextTypes.DEFAULT_TYPE) -> str:
     if cfg.security_enabled and fw:
         blocked = fw.list_blocked()
         whitelist = fw.list_whitelist()
-        ssh_alert = "Aktif" if settings.get("security_alert_ssh_login", True) else "Nonaktif"
+        ssh_alert = "ON" if settings.get("security_alert_ssh_login", True) else "OFF"
         lines = [
-            f"<b>🛡️ Status Keamanan: {escape(cfg.server_name)} (Utama)</b>",
+            f"<b>Security Status: {escape(cfg.server_name)} (Master)</b>",
             "━━━━━━━━━━━━━━━",
             f"• <b>Cloud:</b> <code>{escape(cfg.cloud_provider)}</code>",
-            f"• <b>Blokir Otomatis:</b> <code>{cfg.security_max_attempts}x gagal / {cfg.security_window_sec} detik</code>",
-            f"• <b>Notif Login SSH:</b> <code>{ssh_alert}</code>",
-            f"• <b>Total IP Diblokir:</b> <code>{len(blocked)}</code>",
-            f"• <b>Daftar Putih:</b> <code>{escape(', '.join(whitelist))}</code>",
+            f"• <b>Auto-Block:</b> <code>{cfg.security_max_attempts} fails / {cfg.security_window_sec}s</code>",
+            f"• <b>SSH Login Alerts:</b> <code>{ssh_alert}</code>",
+            f"• <b>Blocked IPs:</b> <code>{len(blocked)}</code>",
+            f"• <b>Whitelist:</b> <code>{escape(', '.join(whitelist))}</code>",
         ]
         if blocked:
             lines.append("")
-            lines.append("<b>Daftar IP Diblokir (maks. 10 terbaru):</b>")
+            lines.append("<b>Recent Blocked IPs (max 10):</b>")
             for ip, info in reversed(list(blocked.items())[-10:]):
                 origin = escape(str(info.get("origin", "-")))
                 reason = escape(str(info.get("reason", "-")))
                 when = escape(str(info.get("blocked_at", "-")))
-                lines.append(f"• <code>{escape(ip)}</code>\n  └ Asal: {origin}\n  └ Alasan: {reason} ({when})")
+                lines.append(f"• <code>{escape(ip)}</code>\n  └ Source: {origin}\n  └ Reason: {reason} ({when})")
         else:
-            lines.append("• Belum ada IP yang diblokir.")
+            lines.append("• No blocked IPs.")
         sections.append("\n".join(lines))
     else:
-        sections.append(f"<b>🛡️ Keamanan ({escape(cfg.server_name)}):</b> Nonaktif.")
+        sections.append(f"<b>Security ({escape(cfg.server_name)}):</b> Disabled.")
 
     for srv in registry.list_servers():
         try:
@@ -233,16 +233,16 @@ async def collect_all_security(context: ContextTypes.DEFAULT_TYPE) -> str:
             sections.append(remote_html)
         except RemoteAgentError as exc:
             sections.append(
-                f"<b>🛡️ Status Keamanan: {escape(srv.name)}</b>\n"
+                f"<b>Security Status: {escape(srv.name)}</b>\n"
                 f"━━━━━━━━━━━━━━━\n"
-                f"• 🔴 Tidak terjangkau: <code>{escape(str(exc))}</code>"
+                f"• OFFLINE: <code>{escape(str(exc))}</code>"
             )
 
     footer = (
-        "<b>Perintah Cepat Keamanan:</b>\n"
-        "• <code>/block &lt;IP&gt; [alasan]</code> — Blokir IP\n"
-        "• <code>/unblock &lt;IP&gt;</code> — Buka blokir IP\n"
-        "• <code>/whitelist &lt;IP&gt;</code> — Tambah ke daftar putih"
+        "<b>Commands:</b>\n"
+        "• <code>/block &lt;IP&gt; [reason]</code>\n"
+        "• <code>/unblock &lt;IP&gt;</code>\n"
+        "• <code>/whitelist &lt;IP&gt;</code>"
     )
     return SEP.join(sections) + "\n\n" + footer
 
@@ -250,15 +250,15 @@ async def collect_all_security(context: ContextTypes.DEFAULT_TYPE) -> str:
 def format_servers_text(cfg: Config, registry: ServerRegistry) -> str:
     servers = registry.list_servers()
     lines = [
-        "<b>🖥️ Kelola Daftar Server</b>",
+        "<b>Manage Servers</b>",
         "━━━━━━━━━━━━━━━",
-        f"• <b>{escape(cfg.server_name)}</b> — Server Utama (Lokal)",
+        f"• <b>{escape(cfg.server_name)}</b> — Master (Local)",
     ]
     if servers:
         for srv in servers:
             lines.append(f"• <b>{escape(srv.name)}</b> — <code>{escape(srv.url)}</code>")
     else:
-        lines.append("\nBelum ada server tambahan terdaftar. Tekan <b>➕ Tambah Server Baru</b> di bawah.")
+        lines.append("\nNo remote agents registered yet. Tap <b>+ Add Server</b> below.")
     return "\n".join(lines)
 
 
@@ -284,25 +284,25 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         return
 
     if data == "menu:status":
-        await query.edit_message_text("⏳ Sedang mengambil status semua server...")
+        await query.edit_message_text("Fetching server status...")
         text = await collect_all_status(context)
         await query.edit_message_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
         return
 
     if data == "menu:top":
-        await query.edit_message_text("⏳ Sedang mengambil daftar proses teratas...")
+        await query.edit_message_text("Fetching top processes...")
         text = await collect_all_top(context)
         await query.edit_message_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
         return
 
     if data == "menu:billing":
-        await query.edit_message_text("⏳ Sedang mengambil laporan biaya cloud...")
+        await query.edit_message_text("Fetching cloud billing...")
         text = await collect_all_billing(context)
         await query.edit_message_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
         return
 
     if data == "menu:security":
-        await query.edit_message_text("⏳ Sedang mengambil status keamanan semua server...")
+        await query.edit_message_text("Fetching security status...")
         text = await collect_all_security(context)
         await query.edit_message_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
         return
@@ -319,16 +319,16 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     if data == "menu:add_server":
         context.user_data["pending_action"] = {"type": "add_server"}
         await query.edit_message_text(
-            "<b>➕ Tambah Server Baru</b>\n"
+            "<b>Add Remote Agent Server</b>\n"
             "━━━━━━━━━━━━━━━\n"
-            "Kirim 1 pesan dengan format:\n"
-            "<code>NamaServer | http://IP_SERVER:9100 | KODE_RAHASIA</code>\n\n"
-            "Contoh:\n"
-            "<code>Oracle-Cloud | http://100.64.0.2:9100 | rahasia123</code>\n\n"
-            "<i>Pesan berisi kode rahasia akan otomatis dihapus dari chat setelah tersimpan.</i>\n"
-            "Kirim /cancel untuk membatalkan.",
+            "Send 1 message in this format:\n"
+            "<code>ServerName | http://IP:9100 | AGENT_SECRET</code>\n\n"
+            "Example:\n"
+            "<code>Oracle-Cloud | http://100.64.0.2:9100 | secret123</code>\n\n"
+            "<i>Your message will be deleted automatically after saving.</i>\n"
+            "Send /cancel to abort.",
             reply_markup=InlineKeyboardMarkup(
-                [[InlineKeyboardButton("❌ Batal", callback_data="menu:servers")]]
+                [[InlineKeyboardButton("Cancel", callback_data="menu:servers")]]
             ),
             parse_mode=ParseMode.HTML,
         )
@@ -338,7 +338,7 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         target_name = data.split("menu:del_server:", 1)[1]
         registry.remove(target_name)
         await query.edit_message_text(
-            f"✅ Server <b>{escape(target_name)}</b> berhasil dihapus.\n\n" + format_servers_text(cfg, registry),
+            f"Removed server <b>{escape(target_name)}</b>.\n\n" + format_servers_text(cfg, registry),
             reply_markup=build_servers_keyboard(registry),
             parse_mode=ParseMode.HTML,
         )
@@ -348,20 +348,20 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         servers = registry.list_servers()
         if not servers:
             await query.edit_message_text(
-                "Belum ada server tambahan untuk dites.",
+                "No remote agents to test.",
                 reply_markup=build_servers_keyboard(registry),
                 parse_mode=ParseMode.HTML,
             )
             return
 
-        await query.edit_message_text("⏳ Mengetes koneksi ke semua server...")
-        lines = ["<b>🔄 Hasil Tes Koneksi Server</b>", "━━━━━━━━━━━━━━━"]
+        await query.edit_message_text("Testing remote agent connections...")
+        lines = ["<b>Connection Test Results</b>", "━━━━━━━━━━━━━━━"]
         for srv in servers:
             ok, info = await asyncio.to_thread(ping_agent, srv)
             if ok:
-                lines.append(f"• 🟢 <b>{escape(srv.name)}</b> — Aktif ({escape(info)})")
+                lines.append(f"• 🟢 <b>{escape(srv.name)}</b> — ONLINE ({escape(info)})")
             else:
-                lines.append(f"• 🔴 <b>{escape(srv.name)}</b> — Tidak Terjangkau (<code>{escape(info)}</code>)")
+                lines.append(f"• 🔴 <b>{escape(srv.name)}</b> — OFFLINE (<code>{escape(info)}</code>)")
         await query.edit_message_text(
             "\n".join(lines),
             reply_markup=build_servers_keyboard(registry),
@@ -372,9 +372,9 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     if data == "menu:settings":
         context.user_data.pop("pending_action", None)
         await query.edit_message_text(
-            "<b>⚙️ Pengaturan Bot</b>\n"
+            "<b>Bot Settings</b>\n"
             "━━━━━━━━━━━━━━━\n"
-            "Tekan tombol di bawah untuk mengubah batas peringatan atau mengaktifkan/menonaktifkan fitur:",
+            "Tap a button to update thresholds or toggle modules:",
             reply_markup=build_settings_keyboard(settings),
             parse_mode=ParseMode.HTML,
         )
@@ -389,9 +389,9 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
                 if monitor:
                     monitor.set_alert_ssh_login(new_val)
         await query.edit_message_text(
-            "<b>⚙️ Pengaturan Bot</b>\n"
+            "<b>Bot Settings</b>\n"
             "━━━━━━━━━━━━━━━\n"
-            "✅ Pengaturan berhasil diperbarui!",
+            "Settings updated.",
             reply_markup=build_settings_keyboard(settings),
             parse_mode=ParseMode.HTML,
         )
@@ -402,17 +402,17 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         labels = {
             "cpu_threshold": "CPU",
             "ram_threshold": "RAM",
-            "disk_threshold": "Penyimpanan",
+            "disk_threshold": "Disk",
         }
         label = labels.get(metric_key, metric_key)
         context.user_data["pending_action"] = {"type": "set_threshold", "key": metric_key, "label": label}
         await query.edit_message_text(
-            f"<b>🎯 Ubah Batas Peringatan {label}</b>\n"
+            f"<b>Set {label} Alert Threshold</b>\n"
             "━━━━━━━━━━━━━━━\n"
-            "Kirim angka persentase baru (10 sampai 99), contoh: <code>80</code>\n"
-            "Kirim /cancel untuk membatalkan.",
+            "Send a percentage between 10 and 99 (e.g. <code>80</code>).\n"
+            "Send /cancel to abort.",
             reply_markup=InlineKeyboardMarkup(
-                [[InlineKeyboardButton("❌ Batal", callback_data="menu:settings")]]
+                [[InlineKeyboardButton("Cancel", callback_data="menu:settings")]]
             ),
             parse_mode=ParseMode.HTML,
         )
@@ -423,13 +423,13 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         label = "GCP" if "gcp" in limit_key else "OCI"
         context.user_data["pending_action"] = {"type": "set_billing_limit", "key": limit_key, "label": label}
         await query.edit_message_text(
-            f"<b>💵 Ubah Batas Mati Otomatis Biaya ({label})</b>\n"
+            f"<b>Set {label} Billing Auto-Shutdown Limit</b>\n"
             "━━━━━━━━━━━━━━━\n"
-            "Kirim angka batas tagihan bersih (dalam USD, misal <code>1</code>, <code>2.5</code>, atau <code>5</code>).\n"
-            "Kirim <code>0</code> untuk menonaktifkan batas cloud ini.\n"
-            "Kirim /cancel untuk membatalkan.",
+            "Send the Net Cost limit in USD (e.g. <code>1</code>, <code>2.5</code>, or <code>5</code>).\n"
+            "Send <code>0</code> to disable auto-shutdown for this provider.\n"
+            "Send /cancel to abort.",
             reply_markup=InlineKeyboardMarkup(
-                [[InlineKeyboardButton("❌ Batal", callback_data="menu:settings")]]
+                [[InlineKeyboardButton("Cancel", callback_data="menu:settings")]]
             ),
             parse_mode=ParseMode.HTML,
         )
@@ -452,9 +452,9 @@ async def handle_pending_input(update: Update, context: ContextTypes.DEFAULT_TYP
         parts = [p.strip() for p in text.split("|")]
         if len(parts) != 3 or not all(parts):
             await update.message.reply_text(
-                "Format tidak sesuai. Gunakan:\n"
-                "<code>NamaServer | http://IP:9100 | KODE_RAHASIA</code>\n"
-                "Atau kirim /cancel untuk membatalkan.",
+                "Invalid format. Use:\n"
+                "<code>ServerName | http://IP:9100 | AGENT_SECRET</code>\n"
+                "Or send /cancel to abort.",
                 parse_mode=ParseMode.HTML,
             )
             return
@@ -470,18 +470,18 @@ async def handle_pending_input(update: Update, context: ContextTypes.DEFAULT_TYP
 
         ok, info = await asyncio.to_thread(ping_agent, srv)
         conn_line = (
-            f"🟢 Terhubung (<code>{escape(info)}</code>)"
+            f"ONLINE (<code>{escape(info)}</code>)"
             if ok
-            else f"⚠️ Tersimpan, namun tes koneksi gagal: <code>{escape(info)}</code>"
+            else f"Saved, but connection failed: <code>{escape(info)}</code>"
         )
         await context.bot.send_message(
             chat_id=cfg.admin_id,
             text=(
-                f"<b>✅ Server Ditambahkan: {escape(srv.name)}</b>\n"
+                f"<b>Server Added: {escape(srv.name)}</b>\n"
                 f"━━━━━━━━━━━━━━━\n"
-                f"• <b>Alamat:</b> <code>{escape(srv.url)}</code>\n"
+                f"• <b>Endpoint:</b> <code>{escape(srv.url)}</code>\n"
                 f"• <b>Status:</b> {conn_line}\n"
-                "<i>(Pesan berisi kode rahasia sudah otomatis dihapus dari chat)</i>"
+                "<i>(Your secret message was deleted from chat.)</i>"
             ),
             reply_markup=build_servers_keyboard(registry),
             parse_mode=ParseMode.HTML,
@@ -497,7 +497,7 @@ async def handle_pending_input(update: Update, context: ContextTypes.DEFAULT_TYP
                 raise ValueError
         except ValueError:
             await update.message.reply_text(
-                "Masukkan angka antara <code>10</code> sampai <code>99</code> (contoh: <code>80</code>).",
+                "Please enter a number between <code>10</code> and <code>99</code> (e.g. <code>80</code>).",
                 parse_mode=ParseMode.HTML,
             )
             return
@@ -505,7 +505,7 @@ async def handle_pending_input(update: Update, context: ContextTypes.DEFAULT_TYP
         settings.set(key, val)
         context.user_data.pop("pending_action", None)
         await update.message.reply_text(
-            f"✅ Batas peringatan <b>{escape(label)}</b> diubah menjadi <code>{val:.0f}%</code>.",
+            f"Updated <b>{escape(label)}</b> alert threshold to <code>{val:.0f}%</code>.",
             reply_markup=build_settings_keyboard(settings),
             parse_mode=ParseMode.HTML,
         )
@@ -520,16 +520,16 @@ async def handle_pending_input(update: Update, context: ContextTypes.DEFAULT_TYP
                 raise ValueError
         except ValueError:
             await update.message.reply_text(
-                "Masukkan angka valid ≥ 0 (contoh: <code>1</code>, <code>2.5</code>, atau <code>5</code>).",
+                "Please enter a valid number >= 0 (e.g. <code>1</code>, <code>2.5</code>, or <code>5</code>).",
                 parse_mode=ParseMode.HTML,
             )
             return
 
         settings.set(key, val)
         context.user_data.pop("pending_action", None)
-        desc = "Dinonaktifkan (0)" if val == 0 else f"${val:,.2f}"
+        desc = "Disabled (0)" if val == 0 else f"${val:,.2f}"
         await update.message.reply_text(
-            f"✅ Batas mati otomatis biaya <b>{escape(label)}</b> diubah menjadi <code>{desc}</code>.",
+            f"Updated <b>{escape(label)}</b> billing auto-shutdown limit to <code>{desc}</code>.",
             reply_markup=build_settings_keyboard(settings),
             parse_mode=ParseMode.HTML,
         )

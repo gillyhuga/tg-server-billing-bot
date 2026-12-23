@@ -1,4 +1,4 @@
-"""Multi-server Telegram commands for security & IP blocking (/security, /block, /unblock, /whitelist)."""
+"""Multi-server Telegram commands for security & IP blocking (minimalist English UI)."""
 
 import asyncio
 from html import escape
@@ -20,7 +20,7 @@ from storage.state import ServerRegistry
 
 @admin_only
 async def cmd_security(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    msg = await update.message.reply_text("Mengambil status keamanan semua server...")
+    msg = await update.message.reply_text("Fetching security status...")
     text = await collect_all_security(context)
     await msg.edit_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
 
@@ -46,32 +46,38 @@ async def cmd_block(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     if not context.args:
         await update.message.reply_text(
-            "Format:\n"
-            "• Semua server: <code>/block 1.2.3.4 [alasan]</code>\n"
-            "• 1 server: <code>/block NamaServer 1.2.3.4 [alasan]</code>",
+            "Usage:\n"
+            "• All servers: <code>/block 1.2.3.4 [reason]</code>\n"
+            "• Single server: <code>/block ServerName 1.2.3.4 [reason]</code>",
             parse_mode=ParseMode.HTML,
         )
         return
 
     target, ip, reason = _resolve_targets(context.args, registry, cfg.server_name)
-    reason = reason or "Blokir manual via Telegram"
+    reason = reason or "Manual block via Telegram"
     origin = await asyncio.to_thread(lookup_ip_source, ip)
 
-    results = [f"<b>Blokir IP: <code>{escape(ip)}</code></b>", f"• Asal: {escape(origin)}", f"• Alasan: {escape(reason)}", ""]
+    results = [
+        f"<b>Block IP: <code>{escape(ip)}</code></b>",
+        "━━━━━━━━━━━━━━━",
+        f"• <b>Source:</b> {escape(origin)}",
+        f"• <b>Reason:</b> {escape(reason)}",
+        "",
+    ]
 
     if target is None or target.lower() in {cfg.server_name.lower(), "master", "local"}:
         if fw:
             ok, msg = await asyncio.to_thread(fw.block_ip, ip, reason, "Manual Telegram", origin)
-            results.append(f"• {'✅' if ok else '❌'} <b>{escape(cfg.server_name)}</b>: {escape(msg)}")
+            results.append(f"• [{'OK' if ok else 'FAILED'}] <b>{escape(cfg.server_name)}</b>: {escape(msg)}")
 
     for srv in registry.list_servers():
         if target is not None and target.lower() != srv.name.lower():
             continue
         try:
             ok, msg = await asyncio.to_thread(remote_block_ip, srv, ip, reason)
-            results.append(f"• {'✅' if ok else '❌'} <b>{escape(srv.name)}</b>: {escape(msg)}")
+            results.append(f"• [{'OK' if ok else 'FAILED'}] <b>{escape(srv.name)}</b>: {escape(msg)}")
         except RemoteAgentError as exc:
-            results.append(f"• ❌ <b>{escape(srv.name)}</b>: <code>{escape(str(exc))}</code>")
+            results.append(f"• [FAILED] <b>{escape(srv.name)}</b>: <code>{escape(str(exc))}</code>")
 
     await update.message.reply_text("\n".join(results), parse_mode=ParseMode.HTML)
 
@@ -84,29 +90,29 @@ async def cmd_unblock(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     if not context.args:
         await update.message.reply_text(
-            "Format:\n"
-            "• Semua server: <code>/unblock 1.2.3.4</code>\n"
-            "• 1 server: <code>/unblock NamaServer 1.2.3.4</code>",
+            "Usage:\n"
+            "• All servers: <code>/unblock 1.2.3.4</code>\n"
+            "• Single server: <code>/unblock ServerName 1.2.3.4</code>",
             parse_mode=ParseMode.HTML,
         )
         return
 
     target, ip, _ = _resolve_targets(context.args, registry, cfg.server_name)
-    results = [f"<b>Buka Blokir IP: <code>{escape(ip)}</code></b>"]
+    results = [f"<b>Unblock IP: <code>{escape(ip)}</code></b>", "━━━━━━━━━━━━━━━"]
 
     if target is None or target.lower() in {cfg.server_name.lower(), "master", "local"}:
         if fw:
             ok, msg = await asyncio.to_thread(fw.unblock_ip, ip)
-            results.append(f"• {'✅' if ok else 'ℹ️'} <b>{escape(cfg.server_name)}</b>: {escape(msg)}")
+            results.append(f"• [{'OK' if ok else 'INFO'}] <b>{escape(cfg.server_name)}</b>: {escape(msg)}")
 
     for srv in registry.list_servers():
         if target is not None and target.lower() != srv.name.lower():
             continue
         try:
             ok, msg = await asyncio.to_thread(remote_unblock_ip, srv, ip)
-            results.append(f"• {'✅' if ok else 'ℹ️'} <b>{escape(srv.name)}</b>: {escape(msg)}")
+            results.append(f"• [{'OK' if ok else 'INFO'}] <b>{escape(srv.name)}</b>: {escape(msg)}")
         except RemoteAgentError as exc:
-            results.append(f"• ❌ <b>{escape(srv.name)}</b>: <code>{escape(str(exc))}</code>")
+            results.append(f"• [FAILED] <b>{escape(srv.name)}</b>: <code>{escape(str(exc))}</code>")
 
     await update.message.reply_text("\n".join(results), parse_mode=ParseMode.HTML)
 
@@ -119,28 +125,28 @@ async def cmd_whitelist(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     if not context.args:
         await update.message.reply_text(
-            "Format:\n"
-            "• Semua server: <code>/whitelist 1.2.3.4</code>\n"
-            "• 1 server: <code>/whitelist NamaServer 1.2.3.4</code>",
+            "Usage:\n"
+            "• All servers: <code>/whitelist 1.2.3.4</code>\n"
+            "• Single server: <code>/whitelist ServerName 1.2.3.4</code>",
             parse_mode=ParseMode.HTML,
         )
         return
 
     target, ip, _ = _resolve_targets(context.args, registry, cfg.server_name)
-    results = [f"<b>Whitelist IP: <code>{escape(ip)}</code></b>"]
+    results = [f"<b>Whitelist IP: <code>{escape(ip)}</code></b>", "━━━━━━━━━━━━━━━"]
 
     if target is None or target.lower() in {cfg.server_name.lower(), "master", "local"}:
         if fw:
             ok, msg = await asyncio.to_thread(fw.add_whitelist, ip)
-            results.append(f"• {'✅' if ok else '❌'} <b>{escape(cfg.server_name)}</b>: {escape(msg)}")
+            results.append(f"• [{'OK' if ok else 'FAILED'}] <b>{escape(cfg.server_name)}</b>: {escape(msg)}")
 
     for srv in registry.list_servers():
         if target is not None and target.lower() != srv.name.lower():
             continue
         try:
             ok, msg = await asyncio.to_thread(remote_whitelist_ip, srv, ip)
-            results.append(f"• {'✅' if ok else '❌'} <b>{escape(srv.name)}</b>: {escape(msg)}")
+            results.append(f"• [{'OK' if ok else 'FAILED'}] <b>{escape(srv.name)}</b>: {escape(msg)}")
         except RemoteAgentError as exc:
-            results.append(f"• ❌ <b>{escape(srv.name)}</b>: <code>{escape(str(exc))}</code>")
+            results.append(f"• [FAILED] <b>{escape(srv.name)}</b>: <code>{escape(str(exc))}</code>")
 
     await update.message.reply_text("\n".join(results), parse_mode=ParseMode.HTML)

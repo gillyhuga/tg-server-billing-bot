@@ -27,7 +27,7 @@ class OCIBillingProvider(BillingProvider):
                 provider_key=self.key,
                 currency="USD",
                 net_cost=0.0,
-                note="Library 'oci' belum terpasang. Jalankan: pip install oci",
+                note="Python package 'oci' is not installed. Run: pip install oci",
             )
 
         if not os.path.isfile(self._config_path):
@@ -36,7 +36,7 @@ class OCIBillingProvider(BillingProvider):
                 provider_key=self.key,
                 currency="USD",
                 net_cost=0.0,
-                note=f"File config OCI tidak ditemukan di {self._config_path}",
+                note=f"OCI config file not found at {self._config_path}.",
             )
 
         oci_config = oci.config.from_file(self._config_path)

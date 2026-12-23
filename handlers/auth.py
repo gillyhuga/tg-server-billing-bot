@@ -31,12 +31,12 @@ def admin_only(func):
             if now - last_unauth >= 60:
                 context.application.bot_data["last_unauth_alert"] = now
                 alert = (
-                    f"<b>🕵️⚠️ AKSES BOT TIDAK SAH</b>\n"
+                    f"<b>⚠️ [UNAUTHORIZED ACCESS]</b>\n"
                     f"━━━━━━━━━━━━━━━\n"
                     f"• <b>Server:</b> {escape(cfg.server_name)} (<code>{escape(cfg.cloud_provider)}</code>)\n"
-                    f"• <b>ID Pengguna:</b> <code>{escape(str(uid))}</code>\n"
+                    f"• <b>User ID:</b> <code>{escape(str(uid))}</code>\n"
                     f"• <b>Username:</b> <code>@{escape(uname)}</code> ({escape(full_name)})\n"
-                    f"• <b>Perintah:</b> <code>{escape(msg_text[:100])}</code>"
+                    f"• <b>Command:</b> <code>{escape(msg_text[:100])}</code>"
                 )
                 try:
                     await context.bot.send_message(

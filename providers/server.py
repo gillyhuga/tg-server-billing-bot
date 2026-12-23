@@ -1,4 +1,4 @@
-"""Server metrics collection and neat Indonesian HTML formatting."""
+"""Server metrics collection and clean English HTML formatting."""
 
 from dataclasses import dataclass
 from html import escape
@@ -20,21 +20,21 @@ class ServerMetrics:
     disk_used_gb: float
     disk_total_gb: float
     load_avg: str
-    uptime_id: str
+    uptime_str: str
     net_sent_gb: float
     net_recv_gb: float
 
 
-def _format_uptime_id(seconds: int) -> str:
+def _format_uptime(seconds: int) -> str:
     days, rem = divmod(seconds, 86400)
     hours, rem = divmod(rem, 3600)
     minutes, _ = divmod(rem, 60)
     parts = []
     if days:
-        parts.append(f"{days} hari")
+        parts.append(f"{days}d")
     if hours:
-        parts.append(f"{hours} jam")
-    parts.append(f"{minutes} menit")
+        parts.append(f"{hours}h")
+    parts.append(f"{minutes}m")
     return " ".join(parts)
 
 
@@ -64,7 +64,7 @@ def get_server_metrics(disk_path: str = "/") -> ServerMetrics:
         disk_used_gb=disk.used / (1024 ** 3),
         disk_total_gb=disk.total / (1024 ** 3),
         load_avg=f"{load1:.2f}, {load5:.2f}, {load15:.2f}",
-        uptime_id=_format_uptime_id(uptime_sec),
+        uptime_str=_format_uptime(uptime_sec),
         net_sent_gb=net.bytes_sent / (1024 ** 3),
         net_recv_gb=net.bytes_recv / (1024 ** 3),
     )
@@ -72,18 +72,15 @@ def get_server_metrics(disk_path: str = "/") -> ServerMetrics:
 
 def format_server_status(server_name: str, m: ServerMetrics) -> str:
     return (
-        f"<b>📊 Status Server: {escape(server_name)}</b>\n"
+        f"<b>Server Status: {escape(server_name)}</b>\n"
         f"━━━━━━━━━━━━━━━\n"
         f"• <b>CPU:</b> <code>[{_bar(m.cpu_pct)}] {m.cpu_pct:.1f}%</code>\n"
-        f"• <b>RAM:</b> <code>[{_bar(m.ram_pct)}] {m.ram_pct:.1f}%</code>\n"
-        f"  └ <code>{m.ram_used_mb:.0f} / {m.ram_total_mb:.0f} MB</code>\n"
-        f"• <b>Swap:</b> <code>[{_bar(m.swap_pct)}] {m.swap_pct:.1f}%</code>\n"
-        f"  └ <code>{m.swap_used_mb:.0f} / {m.swap_total_mb:.0f} MB</code>\n"
-        f"• <b>Penyimpanan:</b> <code>[{_bar(m.disk_pct)}] {m.disk_pct:.1f}%</code>\n"
-        f"  └ <code>{m.disk_used_gb:.1f} / {m.disk_total_gb:.1f} GB</code>\n"
-        f"• <b>Beban Sistem:</b> <code>{m.load_avg}</code>\n"
-        f"• <b>Jaringan:</b> <code>↑ {m.net_sent_gb:.2f} GB | ↓ {m.net_recv_gb:.2f} GB</code>\n"
-        f"• <b>Aktif Selama:</b> <code>{m.uptime_id}</code>"
+        f"• <b>RAM:</b> <code>[{_bar(m.ram_pct)}] {m.ram_pct:.1f}%</code> ({m.ram_used_mb:.0f}/{m.ram_total_mb:.0f} MB)\n"
+        f"• <b>Swap:</b> <code>[{_bar(m.swap_pct)}] {m.swap_pct:.1f}%</code> ({m.swap_used_mb:.0f}/{m.swap_total_mb:.0f} MB)\n"
+        f"• <b>Disk:</b> <code>[{_bar(m.disk_pct)}] {m.disk_pct:.1f}%</code> ({m.disk_used_gb:.1f}/{m.disk_total_gb:.1f} GB)\n"
+        f"• <b>Load Avg:</b> <code>{m.load_avg}</code>\n"
+        f"• <b>Network:</b> <code>TX {m.net_sent_gb:.2f} GB | RX {m.net_recv_gb:.2f} GB</code>\n"
+        f"• <b>Uptime:</b> <code>{m.uptime_str}</code>"
     )
 
 
@@ -96,10 +93,10 @@ def get_top_processes(limit: int = 5) -> str:
             continue
 
     top_ram = sorted(procs, key=lambda x: x.get("memory_percent") or 0.0, reverse=True)[:limit]
-    lines = [f"<b>🔝 {limit} Proses Penggunaan RAM Terbesar</b>"]
+    lines = [f"<b>Top {limit} Processes (RAM)</b>"]
     for idx, p in enumerate(top_ram, start=1):
-        name = escape(str(p.get("name") or "tidak diketahui"))
+        name = escape(str(p.get("name") or "unknown"))
         pid = p.get("pid")
         mem = p.get("memory_percent") or 0.0
-        lines.append(f"{idx}. <code>{name}</code> (PID {pid}) — <code>{mem:.1f}% RAM</code>")
+        lines.append(f"{idx}. <code>{name}</code> (PID {pid}) — <code>{mem:.1f}%</code>")
     return "\n".join(lines)

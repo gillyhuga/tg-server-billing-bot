@@ -45,28 +45,28 @@ def send_telegram_html(bot_token: str, admin_id: int, html_text: str) -> None:
 
 def format_security_html(cfg: Config, fw: FirewallManager | None) -> str:
     if not cfg.security_enabled or not fw:
-        return f"<b>🛡️ Keamanan ({escape(cfg.server_name)}):</b> Nonaktif."
+        return f"<b>Security ({escape(cfg.server_name)}):</b> Disabled."
 
     blocked = fw.list_blocked()
     whitelist = fw.list_whitelist()
     lines = [
-        f"<b>🛡️ Status Keamanan: {escape(cfg.server_name)}</b>",
+        f"<b>Security Status: {escape(cfg.server_name)}</b>",
         "━━━━━━━━━━━━━━━",
         f"• <b>Cloud:</b> <code>{escape(cfg.cloud_provider)}</code>",
-        f"• <b>Blokir Otomatis:</b> <code>{cfg.security_max_attempts}x gagal / {cfg.security_window_sec} detik</code>",
-        f"• <b>Total IP Diblokir:</b> <code>{len(blocked)}</code>",
-        f"• <b>Daftar Putih:</b> <code>{escape(', '.join(whitelist))}</code>",
+        f"• <b>Auto-Block:</b> <code>{cfg.security_max_attempts} fails / {cfg.security_window_sec}s</code>",
+        f"• <b>Blocked IPs:</b> <code>{len(blocked)}</code>",
+        f"• <b>Whitelist:</b> <code>{escape(', '.join(whitelist))}</code>",
     ]
     if blocked:
         lines.append("")
-        lines.append("<b>Daftar IP Diblokir (maks. 10 terbaru):</b>")
+        lines.append("<b>Recent Blocked IPs (max 10):</b>")
         for ip, info in reversed(list(blocked.items())[-10:]):
             origin = escape(str(info.get("origin", "-")))
             reason = escape(str(info.get("reason", "-")))
             when = escape(str(info.get("blocked_at", "-")))
-            lines.append(f"• <code>{escape(ip)}</code>\n  └ Asal: {origin}\n  └ Alasan: {reason} ({when})")
+            lines.append(f"• <code>{escape(ip)}</code>\n  └ Source: {origin}\n  └ Reason: {reason} ({when})")
     else:
-        lines.append("• Belum ada IP yang diblokir.")
+        lines.append("• No blocked IPs.")
     return "\n".join(lines)
 
 
@@ -77,33 +77,33 @@ def _security_loop(cfg: Config, monitor: AuthLogMonitor) -> None:
             for ev in events:
                 if ev.kind == "blocked":
                     status_line = (
-                        "Diblokir Otomatis (<code>iptables DROP</code>)"
+                        "Auto-Blocked (<code>iptables DROP</code>)"
                         if ev.blocked_ok
-                        else f"Gagal Blokir (<code>{escape(ev.block_error)}</code>)"
+                        else f"Block Failed (<code>{escape(ev.block_error)}</code>)"
                     )
                     text = (
-                        f"<b>🛡️🚫 KEAMANAN — BLOKIR OTOMATIS</b>\n"
+                        f"<b>🛡 [SECURITY: IP BLOCKED]</b>\n"
                         f"━━━━━━━━━━━━━━━\n"
-                        f"• <b>Server Target:</b> {escape(cfg.server_name)} (<code>{escape(cfg.cloud_provider)}</code>)\n"
-                        f"• <b>IP Penyerang:</b> <code>{escape(ev.ip)}</code>\n"
-                        f"• <b>Sumber Penyerang:</b> {escape(ev.ip_origin)}\n"
-                        f"• <b>Layanan:</b> <code>{escape(ev.source_service)}</code>\n"
-                        f"• <b>Jenis Serangan:</b> {escape(ev.details)} (<code>{ev.attempts}x</code> percobaan)\n"
-                        f"• <b>Pengguna Target:</b> <code>{escape(ev.target_user)}</code>\n"
-                        f"• <b>Tindakan:</b> {status_line}\n\n"
-                        f"Jika salah blokir, kirim: <code>/unblock {escape(ev.ip)}</code>"
+                        f"• <b>Target Server:</b> {escape(cfg.server_name)} (<code>{escape(cfg.cloud_provider)}</code>)\n"
+                        f"• <b>Attacker IP:</b> <code>{escape(ev.ip)}</code>\n"
+                        f"• <b>Attacker Source:</b> {escape(ev.ip_origin)}\n"
+                        f"• <b>Service:</b> <code>{escape(ev.source_service)}</code>\n"
+                        f"• <b>Event:</b> {escape(ev.details)} (<code>{ev.attempts}x</code>)\n"
+                        f"• <b>Target User:</b> <code>{escape(ev.target_user)}</code>\n"
+                        f"• <b>Action:</b> {status_line}\n\n"
+                        f"Unblock: <code>/unblock {escape(ev.ip)}</code>"
                     )
                     send_telegram_html(cfg.bot_token, cfg.admin_id, text)
                 elif ev.kind == "ssh_login":
                     text = (
-                        f"<b>🔑👤 LOGIN SSH TERDETEKSI</b>\n"
+                        f"<b>🔑 [SSH LOGIN]</b>\n"
                         f"━━━━━━━━━━━━━━━\n"
-                        f"• <b>Server Target:</b> {escape(cfg.server_name)} (<code>{escape(cfg.cloud_provider)}</code>)\n"
-                        f"• <b>Pengguna:</b> <code>{escape(ev.target_user)}</code>\n"
-                        f"• <b>IP Masuk:</b> <code>{escape(ev.ip)}</code>\n"
-                        f"• <b>Sumber IP:</b> {escape(ev.ip_origin)}\n"
-                        f"• <b>Layanan:</b> <code>{escape(ev.source_service)}</code> ({escape(ev.details)})\n\n"
-                        f"Jika bukan kamu, segera blokir: <code>/block {escape(ev.ip)} Akses Tidak Sah</code>"
+                        f"• <b>Target Server:</b> {escape(cfg.server_name)} (<code>{escape(cfg.cloud_provider)}</code>)\n"
+                        f"• <b>User:</b> <code>{escape(ev.target_user)}</code>\n"
+                        f"• <b>Source IP:</b> <code>{escape(ev.ip)}</code>\n"
+                        f"• <b>Origin:</b> {escape(ev.ip_origin)}\n"
+                        f"• <b>Details:</b> <code>{escape(ev.source_service)}</code> ({escape(ev.details)})\n\n"
+                        f"If unauthorized: <code>/block {escape(ev.ip)} Intrusion</code>"
                     )
                     send_telegram_html(cfg.bot_token, cfg.admin_id, text)
         except Exception as exc:
@@ -119,17 +119,17 @@ def _resource_loop(cfg: Config) -> None:
             m = get_server_metrics(cfg.disk_path)
             warnings = []
             if m.cpu_pct >= cfg.cpu_threshold:
-                warnings.append(f"CPU tinggi: {m.cpu_pct:.1f}% (batas {cfg.cpu_threshold:.0f}%)")
+                warnings.append(f"High CPU: {m.cpu_pct:.1f}% (limit {cfg.cpu_threshold:.0f}%)")
             if m.ram_pct >= cfg.ram_threshold:
-                warnings.append(f"RAM tinggi: {m.ram_pct:.1f}% (batas {cfg.ram_threshold:.0f}%)")
+                warnings.append(f"High RAM: {m.ram_pct:.1f}% (limit {cfg.ram_threshold:.0f}%)")
             if m.disk_pct >= cfg.disk_threshold:
-                warnings.append(f"Penyimpanan hampir penuh: {m.disk_pct:.1f}% (batas {cfg.disk_threshold:.0f}%)")
+                warnings.append(f"High Disk: {m.disk_pct:.1f}% (limit {cfg.disk_threshold:.0f}%)")
 
             now = time.time()
             if warnings and (now - last_alert >= cfg.alert_cooldown_sec):
                 last_alert = now
                 text = (
-                    f"<b>🔥📊 PERINGATAN SUMBER DAYA — {escape(cfg.server_name)}</b>\n"
+                    f"<b>🔥 [RESOURCE ALERT: {escape(cfg.server_name)}]</b>\n"
                     f"━━━━━━━━━━━━━━━\n"
                     f"• <b>Cloud:</b> <code>{escape(cfg.cloud_provider)}</code>\n"
                     + "\n".join(f"• {escape(w)}" for w in warnings)

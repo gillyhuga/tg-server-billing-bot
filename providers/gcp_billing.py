@@ -25,7 +25,7 @@ class GCPBillingProvider(BillingProvider):
                 provider_key=self.key,
                 currency="USD",
                 net_cost=0.0,
-                note="GCP_BILLING_TABLE belum diisi di .env",
+                note="GCP_BILLING_TABLE is not configured in .env.",
             )
         if not os.path.isfile(self._key_path):
             return BillingSummary(
@@ -33,7 +33,7 @@ class GCPBillingProvider(BillingProvider):
                 provider_key=self.key,
                 currency="USD",
                 net_cost=0.0,
-                note=f"File key GCP tidak ditemukan di {self._key_path}",
+                note=f"GCP key file not found at {self._key_path}.",
             )
 
         client = bigquery.Client.from_service_account_json(self._key_path)
@@ -70,7 +70,7 @@ class GCPBillingProvider(BillingProvider):
                 provider_key=self.key,
                 currency="USD",
                 net_cost=0.0,
-                note="Belum ada data billing bulan ini di BigQuery.",
+                note="No billing records found in BigQuery for the current month.",
             )
 
         currency = rows[0].currency or "USD"
