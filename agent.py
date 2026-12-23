@@ -79,7 +79,7 @@ def _security_loop(cfg: Config, monitor: AuthLogMonitor) -> None:
                         else f"GAGAL BLOKIR (<code>{escape(ev.block_error)}</code>)"
                     )
                     text = (
-                        f"<b>SECURITY ALERT — SPAM / BRUTE-FORCE</b>\n"
+                        f"<b>🛡️🚫 [SECURITY — AUTO BLOCK]</b>\n"
                         f"• Target Server: <b>{escape(cfg.server_name)}</b> (<code>{escape(cfg.cloud_provider)}</code>)\n"
                         f"• IP Penyerang: <code>{escape(ev.ip)}</code>\n"
                         f"• Sumber Penyerang: {escape(ev.ip_origin)}\n"
@@ -92,7 +92,7 @@ def _security_loop(cfg: Config, monitor: AuthLogMonitor) -> None:
                     send_telegram_html(cfg.bot_token, cfg.admin_id, text)
                 elif ev.kind == "ssh_login":
                     text = (
-                        f"<b>NOTIF LOGIN SSH</b>\n"
+                        f"<b>🔑👤 [LOGIN SSH TERDETEKSI]</b>\n"
                         f"• Target Server: <b>{escape(cfg.server_name)}</b> (<code>{escape(cfg.cloud_provider)}</code>)\n"
                         f"• User: <code>{escape(ev.target_user)}</code>\n"
                         f"• IP Login: <code>{escape(ev.ip)}</code>\n"
@@ -124,7 +124,7 @@ def _resource_loop(cfg: Config) -> None:
             if warnings and (now - last_alert >= cfg.alert_cooldown_sec):
                 last_alert = now
                 text = (
-                    f"<b>ALERT: {escape(cfg.server_name)}</b>\n"
+                    f"<b>🔥📊 [ALERT RESOURCE — {escape(cfg.server_name)}]</b>\n"
                     f"• Cloud / Sumber: <code>{escape(cfg.cloud_provider)}</code>\n"
                     + "\n".join(f"• {escape(w)}" for w in warnings)
                     + "\n\n"

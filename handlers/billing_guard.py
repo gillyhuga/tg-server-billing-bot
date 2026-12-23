@@ -56,7 +56,7 @@ async def _run_shutdown_for_provider(
 
     include_master, remotes = await _find_target_servers(cfg, registry, provider_key)
     lines = [
-        f"<b>🛑 MENJALANKAN AUTO-SHUTDOWN ({provider_key.upper()})</b>",
+        f"<b>🛑⚡ [AUTO-SHUTDOWN AKTIF — {provider_key.upper()}]</b>",
         f"• Alasan: {escape(reason)}",
         "",
     ]
@@ -168,7 +168,7 @@ async def check_billing_guard(context: ContextTypes.DEFAULT_TYPE) -> None:
         )
 
         text = (
-            f"<b>🚨 BILLING GUARD ALERT — {escape(summary.provider_name)}</b>\n\n"
+            f"<b>💸🚨 [BILLING GUARD ALERT — {escape(summary.provider_name)}]</b>\n\n"
             f"{summary.format_html(limit_amount=limit_val)}\n\n"
             f"• Target Shutdown: <code>{escape(targets_text)}</code>\n"
             f"• ⏳ <b>Auto-Shutdown akan berjalan dalam {countdown_min} menit</b> "

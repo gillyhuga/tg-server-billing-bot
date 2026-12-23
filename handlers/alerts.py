@@ -35,7 +35,7 @@ async def check_server_alerts(context: ContextTypes.DEFAULT_TYPE) -> None:
     if warnings and (now - last_alert_time >= cfg.alert_cooldown_sec):
         context.application.bot_data["last_alert_time"] = now
         alert_text = (
-            f"<b>ALERT: {escape(cfg.server_name)}</b>\n"
+            f"<b>🔥📊 [ALERT RESOURCE — {escape(cfg.server_name)}]</b>\n"
             f"• Cloud / Sumber: <code>{escape(cfg.cloud_provider)}</code>\n"
             + "\n".join(f"• {escape(w)}" for w in warnings)
             + "\n\n"
@@ -63,7 +63,7 @@ async def check_security_events(context: ContextTypes.DEFAULT_TYPE) -> None:
                 else f"GAGAL BLOKIR (<code>{escape(ev.block_error)}</code>)"
             )
             text = (
-                f"<b>SECURITY ALERT — SPAM / BRUTE-FORCE</b>\n"
+                f"<b>🛡️🚫 [SECURITY — AUTO BLOCK]</b>\n"
                 f"• Target Server: <b>{escape(cfg.server_name)}</b> (<code>{escape(cfg.cloud_provider)}</code>)\n"
                 f"• IP Penyerang: <code>{escape(ev.ip)}</code>\n"
                 f"• Sumber Penyerang: {escape(ev.ip_origin)}\n"
@@ -75,7 +75,7 @@ async def check_security_events(context: ContextTypes.DEFAULT_TYPE) -> None:
             )
         elif ev.kind == "ssh_login":
             text = (
-                f"<b>NOTIF LOGIN SSH</b>\n"
+                f"<b>🔑👤 [LOGIN SSH TERDETEKSI]</b>\n"
                 f"• Target Server: <b>{escape(cfg.server_name)}</b> (<code>{escape(cfg.cloud_provider)}</code>)\n"
                 f"• User: <code>{escape(ev.target_user)}</code>\n"
                 f"• IP Login: <code>{escape(ev.ip)}</code>\n"
@@ -111,7 +111,7 @@ async def check_remote_watchdog(context: ContextTypes.DEFAULT_TYPE) -> None:
             await context.bot.send_message(
                 chat_id=cfg.admin_id,
                 text=(
-                    f"<b>🔴 SERVER DOWN: {escape(srv.name)}</b>\n"
+                    f"<b>🔴💀 [SERVER DOWN — {escape(srv.name)}]</b>\n"
                     f"• URL: <code>{escape(srv.url)}</code>\n"
                     f"• Error: <code>{escape(info)}</code>"
                 ),
@@ -121,7 +121,7 @@ async def check_remote_watchdog(context: ContextTypes.DEFAULT_TYPE) -> None:
             await context.bot.send_message(
                 chat_id=cfg.admin_id,
                 text=(
-                    f"<b>🟢 SERVER KEMBALI ONLINE: {escape(srv.name)}</b>\n"
+                    f"<b>🟢✅ [SERVER ONLINE — {escape(srv.name)}]</b>\n"
                     f"• URL: <code>{escape(srv.url)}</code>"
                 ),
                 parse_mode=ParseMode.HTML,

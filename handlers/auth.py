@@ -31,7 +31,7 @@ def admin_only(func):
             if now - last_unauth >= 60:
                 context.application.bot_data["last_unauth_alert"] = now
                 alert = (
-                    f"<b>SECURITY ALERT — AKSES BOT TIDAK SAH</b>\n"
+                    f"<b>🕵️⚠️ [AKSES BOT TIDAK SAH]</b>\n"
                     f"• Sumber Server: <b>{escape(cfg.server_name)}</b> (<code>{escape(cfg.cloud_provider)}</code>)\n"
                     f"• User ID: <code>{escape(str(uid))}</code>\n"
                     f"• Username: <code>@{escape(uname)}</code> ({escape(full_name)})\n"
