@@ -36,6 +36,7 @@ async def check_server_alerts(context: ContextTypes.DEFAULT_TYPE) -> None:
         context.application.bot_data["last_alert_time"] = now
         alert_text = (
             f"<b>ALERT: {escape(cfg.server_name)}</b>\n"
+            f"• Cloud / Sumber: <code>{escape(cfg.cloud_provider)}</code>\n"
             + "\n".join(f"• {escape(w)}" for w in warnings)
             + "\n\n"
             + format_server_status(cfg.server_name, metrics)
@@ -62,10 +63,11 @@ async def check_security_events(context: ContextTypes.DEFAULT_TYPE) -> None:
                 else f"GAGAL BLOKIR (<code>{escape(ev.block_error)}</code>)"
             )
             text = (
-                f"<b>SECURITY ALERT — SPAM / BRUTE-FORCE ({escape(cfg.server_name)})</b>\n"
+                f"<b>SECURITY ALERT — SPAM / BRUTE-FORCE</b>\n"
+                f"• Sumber Server: <b>{escape(cfg.server_name)}</b> (<code>{escape(cfg.cloud_provider)}</code>)\n"
                 f"• IP Penyerang: <code>{escape(ev.ip)}</code>\n"
                 f"• Asal IP: {escape(ev.ip_origin)}\n"
-                f"• Sumber Serangan: <code>{escape(ev.source_service)}</code>\n"
+                f"• Layanan: <code>{escape(ev.source_service)}</code>\n"
                 f"• Jenis: {escape(ev.details)} (<code>{ev.attempts}x</code> percobaan)\n"
                 f"• Target User: <code>{escape(ev.target_user)}</code>\n"
                 f"• Aksi: {status_line}\n\n"
@@ -73,11 +75,12 @@ async def check_security_events(context: ContextTypes.DEFAULT_TYPE) -> None:
             )
         elif ev.kind == "ssh_login":
             text = (
-                f"<b>NOTIF LOGIN SSH ({escape(cfg.server_name)})</b>\n"
+                f"<b>NOTIF LOGIN SSH</b>\n"
+                f"• Sumber Server: <b>{escape(cfg.server_name)}</b> (<code>{escape(cfg.cloud_provider)}</code>)\n"
                 f"• User: <code>{escape(ev.target_user)}</code>\n"
                 f"• IP: <code>{escape(ev.ip)}</code>\n"
                 f"• Asal IP: {escape(ev.ip_origin)}\n"
-                f"• Sumber: <code>{escape(ev.source_service)}</code> ({escape(ev.details)})\n\n"
+                f"• Layanan: <code>{escape(ev.source_service)}</code> ({escape(ev.details)})\n\n"
                 f"Jika bukan kamu, segera blokir: <code>/block {escape(ev.ip)} Intrusion</code>"
             )
         else:

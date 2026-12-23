@@ -182,7 +182,7 @@ async def collect_all_security(context: ContextTypes.DEFAULT_TYPE) -> str:
         whitelist = fw.list_whitelist()
         ssh_alert = "Aktif" if settings.get("security_alert_ssh_login", True) else "Nonaktif"
         lines = [
-            f"<b>Security Status: {escape(cfg.server_name)} (Master)</b>",
+            f"<b>Security Status: {escape(cfg.server_name)}</b> (<code>{escape(cfg.cloud_provider)}</code>)",
             f"• Auto-Block: <code>{cfg.security_max_attempts}x gagal / {cfg.security_window_sec}s</code>",
             f"• Notif Login SSH: <code>{ssh_alert}</code>",
             f"• Total IP Diblokir: <code>{len(blocked)}</code>",

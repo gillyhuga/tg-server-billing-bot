@@ -17,12 +17,37 @@ def _as_list(value: str | None) -> tuple[str, ...]:
     return tuple(item.strip() for item in value.split(",") if item.strip())
 
 
+def _detect_cloud_provider() -> str:
+    """Best-effort cloud provider detection from Linux DMI metadata."""
+    for path in (
+        "/sys/class/dmi/id/sys_vendor",
+        "/sys/class/dmi/id/product_name",
+        "/sys/class/dmi/id/chassis_asset_tag",
+        "/sys/class/dmi/id/board_vendor",
+    ):
+        try:
+            with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                val = f.read().strip().lower()
+            if "google" in val:
+                return "Google Cloud (GCP)"
+            if "oracle" in val:
+                return "Oracle Cloud (OCI)"
+            if "amazon" in val or "aws" in val:
+                return "AWS"
+            if "digitalocean" in val:
+                return "DigitalOcean"
+        except OSError:
+            continue
+    return "VPS / Linux"
+
+
 @dataclass(frozen=True)
 class Config:
     bot_mode: str  # "master" or "agent"
     bot_token: str
     admin_id: int
     server_name: str
+    cloud_provider: str
     disk_path: str
 
     # Agent HTTP server settings (used when bot_mode == "agent")
@@ -87,6 +112,7 @@ def load_config() -> Config:
         bot_token=bot_token,
         admin_id=int(admin_id_raw),
         server_name=os.getenv("SERVER_NAME", "Linux-VM").strip(),
+        cloud_provider=os.getenv("CLOUD_PROVIDER", "").strip() or _detect_cloud_provider(),
         disk_path=os.getenv("DISK_PATH", "/").strip() or "/",
         agent_host=os.getenv("AGENT_HOST", "0.0.0.0").strip(),
         agent_port=int(os.getenv("AGENT_PORT", "9100")),

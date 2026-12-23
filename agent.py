@@ -50,7 +50,7 @@ def format_security_html(cfg: Config, fw: FirewallManager | None) -> str:
     blocked = fw.list_blocked()
     whitelist = fw.list_whitelist()
     lines = [
-        f"<b>Security Status: {escape(cfg.server_name)}</b>",
+        f"<b>Security Status: {escape(cfg.server_name)}</b> (<code>{escape(cfg.cloud_provider)}</code>)",
         f"• Auto-Block: <code>{cfg.security_max_attempts}x gagal / {cfg.security_window_sec}s</code>",
         f"• Total IP Diblokir: <code>{len(blocked)}</code>",
         f"• Whitelist: <code>{escape(', '.join(whitelist))}</code>",
@@ -79,10 +79,11 @@ def _security_loop(cfg: Config, monitor: AuthLogMonitor) -> None:
                         else f"GAGAL BLOKIR (<code>{escape(ev.block_error)}</code>)"
                     )
                     text = (
-                        f"<b>SECURITY ALERT — SPAM / BRUTE-FORCE ({escape(cfg.server_name)})</b>\n"
+                        f"<b>SECURITY ALERT — SPAM / BRUTE-FORCE</b>\n"
+                        f"• Sumber Server: <b>{escape(cfg.server_name)}</b> (<code>{escape(cfg.cloud_provider)}</code>)\n"
                         f"• IP Penyerang: <code>{escape(ev.ip)}</code>\n"
                         f"• Asal IP: {escape(ev.ip_origin)}\n"
-                        f"• Sumber Serangan: <code>{escape(ev.source_service)}</code>\n"
+                        f"• Layanan: <code>{escape(ev.source_service)}</code>\n"
                         f"• Jenis: {escape(ev.details)} (<code>{ev.attempts}x</code> percobaan)\n"
                         f"• Target User: <code>{escape(ev.target_user)}</code>\n"
                         f"• Aksi: {status_line}\n\n"
@@ -91,11 +92,12 @@ def _security_loop(cfg: Config, monitor: AuthLogMonitor) -> None:
                     send_telegram_html(cfg.bot_token, cfg.admin_id, text)
                 elif ev.kind == "ssh_login":
                     text = (
-                        f"<b>NOTIF LOGIN SSH ({escape(cfg.server_name)})</b>\n"
+                        f"<b>NOTIF LOGIN SSH</b>\n"
+                        f"• Sumber Server: <b>{escape(cfg.server_name)}</b> (<code>{escape(cfg.cloud_provider)}</code>)\n"
                         f"• User: <code>{escape(ev.target_user)}</code>\n"
                         f"• IP: <code>{escape(ev.ip)}</code>\n"
                         f"• Asal IP: {escape(ev.ip_origin)}\n"
-                        f"• Sumber: <code>{escape(ev.source_service)}</code> ({escape(ev.details)})\n\n"
+                        f"• Layanan: <code>{escape(ev.source_service)}</code> ({escape(ev.details)})\n\n"
                         f"Jika bukan kamu: <code>/block {escape(ev.ip)} Intrusion</code>"
                     )
                     send_telegram_html(cfg.bot_token, cfg.admin_id, text)
@@ -123,6 +125,7 @@ def _resource_loop(cfg: Config) -> None:
                 last_alert = now
                 text = (
                     f"<b>ALERT: {escape(cfg.server_name)}</b>\n"
+                    f"• Cloud / Sumber: <code>{escape(cfg.cloud_provider)}</code>\n"
                     + "\n".join(f"• {escape(w)}" for w in warnings)
                     + "\n\n"
                     + format_server_status(cfg.server_name, m)
