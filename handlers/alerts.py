@@ -64,9 +64,9 @@ async def check_security_events(context: ContextTypes.DEFAULT_TYPE) -> None:
             )
             text = (
                 f"<b>SECURITY ALERT — SPAM / BRUTE-FORCE</b>\n"
-                f"• Sumber Server: <b>{escape(cfg.server_name)}</b> (<code>{escape(cfg.cloud_provider)}</code>)\n"
+                f"• Target Server: <b>{escape(cfg.server_name)}</b> (<code>{escape(cfg.cloud_provider)}</code>)\n"
                 f"• IP Penyerang: <code>{escape(ev.ip)}</code>\n"
-                f"• Asal IP: {escape(ev.ip_origin)}\n"
+                f"• Sumber Penyerang: {escape(ev.ip_origin)}\n"
                 f"• Layanan: <code>{escape(ev.source_service)}</code>\n"
                 f"• Jenis: {escape(ev.details)} (<code>{ev.attempts}x</code> percobaan)\n"
                 f"• Target User: <code>{escape(ev.target_user)}</code>\n"
@@ -76,10 +76,10 @@ async def check_security_events(context: ContextTypes.DEFAULT_TYPE) -> None:
         elif ev.kind == "ssh_login":
             text = (
                 f"<b>NOTIF LOGIN SSH</b>\n"
-                f"• Sumber Server: <b>{escape(cfg.server_name)}</b> (<code>{escape(cfg.cloud_provider)}</code>)\n"
+                f"• Target Server: <b>{escape(cfg.server_name)}</b> (<code>{escape(cfg.cloud_provider)}</code>)\n"
                 f"• User: <code>{escape(ev.target_user)}</code>\n"
-                f"• IP: <code>{escape(ev.ip)}</code>\n"
-                f"• Asal IP: {escape(ev.ip_origin)}\n"
+                f"• IP Login: <code>{escape(ev.ip)}</code>\n"
+                f"• Sumber IP: {escape(ev.ip_origin)}\n"
                 f"• Layanan: <code>{escape(ev.source_service)}</code> ({escape(ev.details)})\n\n"
                 f"Jika bukan kamu, segera blokir: <code>/block {escape(ev.ip)} Intrusion</code>"
             )

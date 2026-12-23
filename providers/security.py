@@ -64,20 +64,76 @@ def is_private_or_loopback(ip_str: str) -> bool:
         return False
 
 
+_KNOWN_CLOUD_HINTS = (
+    ("google", "Google Cloud (GCP)"),
+    ("oracle", "Oracle Cloud (OCI)"),
+    ("amazon", "AWS"),
+    ("aws", "AWS"),
+    ("microsoft", "Microsoft Azure"),
+    ("azure", "Microsoft Azure"),
+    ("digitalocean", "DigitalOcean"),
+    ("hetzner", "Hetzner"),
+    ("vultr", "Vultr"),
+    ("choopa", "Vultr / Choopa"),
+    ("linode", "Linode / Akamai"),
+    ("akamai", "Akamai / Linode"),
+    ("ovh", "OVHcloud"),
+    ("alibaba", "Alibaba Cloud"),
+    ("aliyun", "Alibaba Cloud"),
+    ("tencent", "Tencent Cloud"),
+    ("contabo", "Contabo"),
+    ("cloudflare", "Cloudflare"),
+    ("scaleway", "Scaleway"),
+    ("upcloud", "UpCloud"),
+)
+
+
+def _detect_attacker_cloud(isp: str, org: str, asn: str, reverse: str) -> str:
+    combined = f"{isp} {org} {asn} {reverse}".lower()
+    for needle, label in _KNOWN_CLOUD_HINTS:
+        if needle in combined:
+            return label
+    return ""
+
+
 def lookup_ip_source(ip_str: str) -> str:
-    """Lookup approximate geolocation & ISP for an attacker/client IP."""
+    """Lookup attacker geolocation, cloud/VPS provider, ASN, and network type."""
     if is_private_or_loopback(ip_str):
         return "Local / Private Network"
-    url = f"http://ip-api.com/json/{ip_str}?fields=status,country,city,isp,org"
+    url = f"http://ip-api.com/json/{ip_str}?fields=status,country,city,isp,org,as,hosting,proxy,reverse"
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "tg-monitor-bot/1.0"})
         with urllib.request.urlopen(req, timeout=3) as resp:
             data = json.loads(resp.read().decode("utf-8", errors="ignore"))
         if data.get("status") == "success":
-            parts = [p for p in [data.get("city"), data.get("country")] if p]
-            loc = ", ".join(parts) if parts else "Unknown location"
-            isp = data.get("isp") or data.get("org") or "Unknown ISP"
-            return f"{loc} ({isp})"
+            loc_parts = [p for p in [data.get("city"), data.get("country")] if p]
+            loc = ", ".join(loc_parts) if loc_parts else "Unknown"
+            isp = (data.get("isp") or "").strip()
+            org = (data.get("org") or "").strip()
+            asn = (data.get("as") or "").strip()
+            reverse = (data.get("reverse") or "").strip()
+
+            provider = org or isp or "Unknown ISP"
+            cloud_tag = _detect_attacker_cloud(isp, org, asn, reverse)
+
+            net_flags = []
+            if data.get("hosting"):
+                net_flags.append("VPS/Datacenter")
+            if data.get("proxy"):
+                net_flags.append("VPN/Proxy")
+            if not net_flags:
+                net_flags.append("ISP/Residential")
+            flags_str = ", ".join(net_flags)
+
+            source_label = f"{cloud_tag} — {provider}" if cloud_tag and cloud_tag.lower() not in provider.lower() else provider
+            asn_short = asn.split()[0] if asn else ""
+            if asn_short:
+                source_label = f"{source_label} ({asn_short})"
+
+            result = f"{loc} | {source_label} [{flags_str}]"
+            if reverse:
+                result += f" | rDNS: {reverse}"
+            return result
     except Exception:
         pass
     return "Unknown (lookup gagal/timeout)"
