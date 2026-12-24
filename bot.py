@@ -1,6 +1,7 @@
 """Entry point for Telegram Server, Security & Cloud Billing Monitor Bot (Master & Agent)."""
 
 import logging
+from telegram import BotCommand
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
 from agent import run_agent
@@ -23,6 +24,25 @@ from handlers.menu import handle_menu_callback, handle_pending_input
 from handlers.security_commands import cmd_block, cmd_security, cmd_unblock, cmd_whitelist
 from providers.security import AuthLogMonitor, FirewallManager
 from storage.state import RuntimeSettings, ServerRegistry
+
+BOT_COMMANDS = [
+    BotCommand("menu", "Open interactive menu"),
+    BotCommand("status", "Check CPU, RAM, Disk & Uptime"),
+    BotCommand("top", "Show top 5 RAM processes"),
+    BotCommand("billing", "Check GCP & OCI billing and estimates"),
+    BotCommand("security", "View security status & blocked IPs"),
+    BotCommand("servers", "Manage registered remote agent servers"),
+    BotCommand("block", "Block an IP (e.g. /block 1.2.3.4)"),
+    BotCommand("unblock", "Unblock an IP (e.g. /unblock 1.2.3.4)"),
+    BotCommand("whitelist", "Whitelist an IP (e.g. /whitelist 1.2.3.4)"),
+    BotCommand("set_alert", "Set CPU/RAM/Disk alert threshold"),
+    BotCommand("set_billing_limit", "Set GCP/OCI auto-shutdown limit"),
+    BotCommand("cancel", "Cancel current interactive input"),
+]
+
+
+async def _setup_bot_commands(app: Application) -> None:
+    await app.bot.set_my_commands(BOT_COMMANDS)
 
 
 def main() -> None:
@@ -70,7 +90,7 @@ def main() -> None:
             alert_ssh_login=bool(runtime_settings.get("security_alert_ssh_login", True)),
         )
 
-    app = Application.builder().token(cfg.bot_token).build()
+    app = Application.builder().token(cfg.bot_token).post_init(_setup_bot_commands).build()
     app.bot_data["config"] = cfg
     app.bot_data["server_registry"] = registry
     app.bot_data["runtime_settings"] = runtime_settings
