@@ -262,6 +262,36 @@ def format_servers_text(cfg: Config, registry: ServerRegistry) -> str:
     return "\n".join(lines)
 
 
+async def _send_at_bottom(
+    query,
+    context: ContextTypes.DEFAULT_TYPE,
+    text: str,
+    reply_markup: InlineKeyboardMarkup | None = None,
+    keep_previous: bool = False,
+):
+    """Post the new view at the bottom of the chat, cleaning up the old menu message."""
+    chat_id = query.message.chat_id
+    if keep_previous:
+        try:
+            await query.edit_message_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+    else:
+        try:
+            await query.message.delete()
+        except Exception:
+            try:
+                await query.edit_message_reply_markup(reply_markup=None)
+            except Exception:
+                pass
+    return await context.bot.send_message(
+        chat_id=chat_id,
+        text=text,
+        reply_markup=reply_markup,
+        parse_mode=ParseMode.HTML,
+    )
+
+
 @admin_only
 async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
@@ -276,49 +306,60 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
 
     if data == "menu:main":
         context.user_data.pop("pending_action", None)
-        await query.edit_message_text(
+        # Preserve previous report messages in chat history while posting fresh menu at bottom
+        prev_text = query.message.text or ""
+        is_report = any(
+            marker in prev_text
+            for marker in ("Server Status:", "Top 5 Processes", "Billing Report", "Security Status:")
+        )
+        await _send_at_bottom(
+            query,
+            context,
             format_main_menu_text(cfg, registry),
             reply_markup=build_main_menu_keyboard(),
-            parse_mode=ParseMode.HTML,
+            keep_previous=is_report,
         )
         return
 
     if data == "menu:status":
-        await query.edit_message_text("Fetching server status...")
+        msg = await _send_at_bottom(query, context, "Fetching server status...")
         text = await collect_all_status(context)
-        await query.edit_message_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
+        await msg.edit_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
         return
 
     if data == "menu:top":
-        await query.edit_message_text("Fetching top processes...")
+        msg = await _send_at_bottom(query, context, "Fetching top processes...")
         text = await collect_all_top(context)
-        await query.edit_message_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
+        await msg.edit_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
         return
 
     if data == "menu:billing":
-        await query.edit_message_text("Fetching cloud billing...")
+        msg = await _send_at_bottom(query, context, "Fetching cloud billing...")
         text = await collect_all_billing(context)
-        await query.edit_message_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
+        await msg.edit_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
         return
 
     if data == "menu:security":
-        await query.edit_message_text("Fetching security status...")
+        msg = await _send_at_bottom(query, context, "Fetching security status...")
         text = await collect_all_security(context)
-        await query.edit_message_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
+        await msg.edit_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
         return
 
     if data == "menu:servers":
         context.user_data.pop("pending_action", None)
-        await query.edit_message_text(
+        await _send_at_bottom(
+            query,
+            context,
             format_servers_text(cfg, registry),
             reply_markup=build_servers_keyboard(registry),
-            parse_mode=ParseMode.HTML,
         )
         return
 
     if data == "menu:add_server":
         context.user_data["pending_action"] = {"type": "add_server"}
-        await query.edit_message_text(
+        await _send_at_bottom(
+            query,
+            context,
             "<b>Add Remote Agent Server</b>\n"
             "━━━━━━━━━━━━━━━\n"
             "Send 1 message in this format:\n"
@@ -330,31 +371,32 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
             reply_markup=InlineKeyboardMarkup(
                 [[InlineKeyboardButton("Cancel", callback_data="menu:servers")]]
             ),
-            parse_mode=ParseMode.HTML,
         )
         return
 
     if data.startswith("menu:del_server:"):
         target_name = data.split("menu:del_server:", 1)[1]
         registry.remove(target_name)
-        await query.edit_message_text(
+        await _send_at_bottom(
+            query,
+            context,
             f"Removed server <b>{escape(target_name)}</b>.\n\n" + format_servers_text(cfg, registry),
             reply_markup=build_servers_keyboard(registry),
-            parse_mode=ParseMode.HTML,
         )
         return
 
     if data == "menu:test_servers":
         servers = registry.list_servers()
         if not servers:
-            await query.edit_message_text(
+            await _send_at_bottom(
+                query,
+                context,
                 "No remote agents to test.",
                 reply_markup=build_servers_keyboard(registry),
-                parse_mode=ParseMode.HTML,
             )
             return
 
-        await query.edit_message_text("Testing remote agent connections...")
+        msg = await _send_at_bottom(query, context, "Testing remote agent connections...")
         lines = ["<b>Connection Test Results</b>", "━━━━━━━━━━━━━━━"]
         for srv in servers:
             ok, info = await asyncio.to_thread(ping_agent, srv)
@@ -362,7 +404,7 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
                 lines.append(f"• 🟢 <b>{escape(srv.name)}</b> — ONLINE ({escape(info)})")
             else:
                 lines.append(f"• 🔴 <b>{escape(srv.name)}</b> — OFFLINE (<code>{escape(info)}</code>)")
-        await query.edit_message_text(
+        await msg.edit_text(
             "\n".join(lines),
             reply_markup=build_servers_keyboard(registry),
             parse_mode=ParseMode.HTML,
@@ -371,12 +413,13 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
 
     if data == "menu:settings":
         context.user_data.pop("pending_action", None)
-        await query.edit_message_text(
+        await _send_at_bottom(
+            query,
+            context,
             "<b>Bot Settings</b>\n"
             "━━━━━━━━━━━━━━━\n"
             "Tap a button to update thresholds or toggle modules:",
             reply_markup=build_settings_keyboard(settings),
-            parse_mode=ParseMode.HTML,
         )
         return
 
@@ -388,12 +431,13 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
                 monitor = context.application.bot_data.get("auth_monitor")
                 if monitor:
                     monitor.set_alert_ssh_login(new_val)
-        await query.edit_message_text(
+        await _send_at_bottom(
+            query,
+            context,
             "<b>Bot Settings</b>\n"
             "━━━━━━━━━━━━━━━\n"
             "Settings updated.",
             reply_markup=build_settings_keyboard(settings),
-            parse_mode=ParseMode.HTML,
         )
         return
 
@@ -406,7 +450,9 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         }
         label = labels.get(metric_key, metric_key)
         context.user_data["pending_action"] = {"type": "set_threshold", "key": metric_key, "label": label}
-        await query.edit_message_text(
+        await _send_at_bottom(
+            query,
+            context,
             f"<b>Set {label} Alert Threshold</b>\n"
             "━━━━━━━━━━━━━━━\n"
             "Send a percentage between 10 and 99 (e.g. <code>80</code>).\n"
@@ -414,7 +460,6 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
             reply_markup=InlineKeyboardMarkup(
                 [[InlineKeyboardButton("Cancel", callback_data="menu:settings")]]
             ),
-            parse_mode=ParseMode.HTML,
         )
         return
 
@@ -422,7 +467,9 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         limit_key = data.split("menu:set_blimit:", 1)[1]
         label = "GCP" if "gcp" in limit_key else "OCI"
         context.user_data["pending_action"] = {"type": "set_billing_limit", "key": limit_key, "label": label}
-        await query.edit_message_text(
+        await _send_at_bottom(
+            query,
+            context,
             f"<b>Set {label} Billing Auto-Shutdown Limit</b>\n"
             "━━━━━━━━━━━━━━━\n"
             "Send the Net Cost limit in USD (e.g. <code>1</code>, <code>2.5</code>, or <code>5</code>).\n"
@@ -431,7 +478,6 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
             reply_markup=InlineKeyboardMarkup(
                 [[InlineKeyboardButton("Cancel", callback_data="menu:settings")]]
             ),
-            parse_mode=ParseMode.HTML,
         )
 
 
