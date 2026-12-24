@@ -47,6 +47,7 @@ def format_security_html(cfg: Config, fw: FirewallManager | None) -> str:
     if not cfg.security_enabled or not fw:
         return f"<b>Security ({escape(cfg.server_name)}):</b> Disabled."
 
+    from providers.security import format_duration, format_remaining_ban
     blocked = fw.list_blocked()
     whitelist = fw.list_whitelist()
     lines = [
@@ -54,6 +55,7 @@ def format_security_html(cfg: Config, fw: FirewallManager | None) -> str:
         "━━━━━━━━━━━━━━━",
         f"• <b>Cloud:</b> <code>{escape(cfg.cloud_provider)}</code>",
         f"• <b>Auto-Block:</b> <code>{cfg.security_max_attempts} fails / {cfg.security_window_sec}s</code>",
+        f"• <b>Ban Duration:</b> <code>{format_duration(cfg.security_ban_duration_sec)}</code>",
         f"• <b>Blocked IPs:</b> <code>{len(blocked)}</code>",
         f"• <b>Whitelist:</b> <code>{escape(', '.join(whitelist))}</code>",
     ]
@@ -63,21 +65,29 @@ def format_security_html(cfg: Config, fw: FirewallManager | None) -> str:
         for ip, info in reversed(list(blocked.items())[-10:]):
             origin = escape(str(info.get("origin", "-")))
             reason = escape(str(info.get("reason", "-")))
-            when = escape(str(info.get("blocked_at", "-")))
-            lines.append(f"• <code>{escape(ip)}</code>\n  └ Source: {origin}\n  └ Reason: {reason} ({when})")
+            rem = escape(format_remaining_ban(info))
+            lines.append(f"• <code>{escape(ip)}</code> ({rem})\n  └ Source: {origin}\n  └ Reason: {reason}")
     else:
         lines.append("• No blocked IPs.")
     return "\n".join(lines)
 
 
-def _security_loop(cfg: Config, monitor: AuthLogMonitor) -> None:
+def _security_loop(cfg: Config, monitor: AuthLogMonitor, firewall: FirewallManager) -> None:
+    from providers.security import format_duration
+    last_clean = 0.0
     while True:
         try:
+            now = time.time()
+            if now - last_clean >= 60:
+                last_clean = now
+                firewall.cleanup_expired_blocks()
+
             events = monitor.poll_events()
             for ev in events:
                 if ev.kind == "blocked":
+                    ttl_label = format_duration(cfg.security_ban_duration_sec)
                     status_line = (
-                        "Auto-Blocked (<code>iptables DROP</code>)"
+                        f"Auto-Blocked ({ttl_label}, <code>iptables DROP</code>)"
                         if ev.blocked_ok
                         else f"Block Failed (<code>{escape(ev.block_error)}</code>)"
                     )
@@ -145,7 +155,11 @@ def _resource_loop(cfg: Config) -> None:
 def run_agent(cfg: Config) -> None:
     firewall: FirewallManager | None = None
     if cfg.security_enabled:
-        firewall = FirewallManager(cfg.security_state_path, cfg.security_whitelist_ips)
+        firewall = FirewallManager(
+            cfg.security_state_path,
+            cfg.security_whitelist_ips,
+            ban_duration_sec=cfg.security_ban_duration_sec,
+        )
         monitor = AuthLogMonitor(
             log_path=cfg.auth_log_path,
             firewall=firewall,
@@ -153,7 +167,7 @@ def run_agent(cfg: Config) -> None:
             window_sec=cfg.security_window_sec,
             alert_ssh_login=cfg.security_alert_ssh_login,
         )
-        threading.Thread(target=_security_loop, args=(cfg, monitor), daemon=True).start()
+        threading.Thread(target=_security_loop, args=(cfg, monitor, firewall), daemon=True).start()
 
     threading.Thread(target=_resource_loop, args=(cfg,), daemon=True).start()
 

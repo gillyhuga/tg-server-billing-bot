@@ -140,14 +140,25 @@ def lookup_ip_source(ip_str: str) -> str:
 
 
 class FirewallManager:
-    """Manages blocked IPs and whitelist via iptables + persistent JSON state."""
+    """Manages blocked IPs (with automatic TTL expiry) and whitelist via iptables + JSON state."""
 
-    def __init__(self, state_path: str, initial_whitelist: tuple[str, ...] = ()) -> None:
+    def __init__(
+        self,
+        state_path: str,
+        initial_whitelist: tuple[str, ...] = (),
+        ban_duration_sec: int = 86400,
+    ) -> None:
         self._state_path = state_path
+        self._ban_duration_sec = max(0, int(ban_duration_sec))
         self._blocked: dict[str, dict] = {}
         self._whitelist: set[str] = {"127.0.0.1", "::1"} | set(initial_whitelist)
         self._load_state()
+        self.cleanup_expired_blocks()
         self._reapply_saved_blocks()
+
+    @property
+    def ban_duration_sec(self) -> int:
+        return self._ban_duration_sec
 
     def _load_state(self) -> None:
         if not os.path.isfile(self._state_path):
@@ -157,6 +168,16 @@ class FirewallManager:
                 data = json.load(f)
             self._blocked = data.get("blocked", {})
             self._whitelist |= set(data.get("whitelist", []))
+            # Backfill expires_ts for legacy entries created before TTL was added
+            if self._ban_duration_sec > 0:
+                now = int(time.time())
+                updated = False
+                for info in self._blocked.values():
+                    if "expires_ts" not in info:
+                        info["expires_ts"] = now + self._ban_duration_sec
+                        updated = True
+                if updated:
+                    self._save_state()
         except Exception as exc:
             logger.warning("Failed to load security state %s: %s", self._state_path, exc)
 
@@ -200,6 +221,24 @@ class FirewallManager:
                 cmd = self._ipt_cmd(ip_str)
                 self._run_iptables([cmd, "-I", "INPUT", "1", "-s", ip_str, "-j", "DROP"])
 
+    def cleanup_expired_blocks(self) -> list[str]:
+        """Remove iptables DROP rules for IPs whose ban duration has elapsed."""
+        now = int(time.time())
+        expired: list[str] = []
+        for ip_str, info in list(self._blocked.items()):
+            exp = int(info.get("expires_ts") or 0)
+            if exp > 0 and now >= exp:
+                expired.append(ip_str)
+
+        removed: list[str] = []
+        for ip_str in expired:
+            ok, _ = self.unblock_ip(ip_str)
+            if ok:
+                removed.append(ip_str)
+        if removed:
+            logger.info("Auto-unblocked %d expired IP(s): %s", len(removed), ", ".join(removed))
+        return removed
+
     def is_whitelisted(self, ip_str: str) -> bool:
         return ip_str in self._whitelist or is_private_or_loopback(ip_str)
 
@@ -227,14 +266,19 @@ class FirewallManager:
             if not ok:
                 return False, err
 
+        now_ts = int(time.time())
+        expires_ts = (now_ts + self._ban_duration_sec) if self._ban_duration_sec > 0 else 0
         self._blocked[ip_str] = {
             "reason": reason,
             "source": source,
             "origin": ip_origin or lookup_ip_source(ip_str),
             "blocked_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "blocked_ts": now_ts,
+            "expires_ts": expires_ts,
         }
         self._save_state()
-        return True, f"Blocked {ip_str} via iptables."
+        ttl_note = f" ({format_duration(self._ban_duration_sec)})" if self._ban_duration_sec > 0 else " (permanent)"
+        return True, f"Blocked {ip_str} via iptables{ttl_note}."
 
     def unblock_ip(self, ip_str: str) -> tuple[bool, str]:
         if not is_valid_ip(ip_str):
@@ -255,10 +299,31 @@ class FirewallManager:
         return False, f"IP {ip_str} is not currently blocked."
 
     def list_blocked(self) -> dict[str, dict]:
+        self.cleanup_expired_blocks()
         return dict(self._blocked)
 
     def list_whitelist(self) -> list[str]:
         return sorted(self._whitelist)
+
+
+def format_duration(seconds: int) -> str:
+    if seconds <= 0:
+        return "Permanent"
+    hours, rem = divmod(seconds, 3600)
+    minutes = rem // 60
+    if hours and minutes:
+        return f"{hours}h {minutes}m"
+    if hours:
+        return f"{hours}h"
+    return f"{max(1, minutes)}m"
+
+
+def format_remaining_ban(info: dict) -> str:
+    exp = int(info.get("expires_ts") or 0)
+    if exp <= 0:
+        return "permanent"
+    rem = max(0, exp - int(time.time()))
+    return f"{format_duration(rem)} left"
 
 
 class AuthLogMonitor:

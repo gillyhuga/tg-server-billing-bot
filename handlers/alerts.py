@@ -52,14 +52,25 @@ async def check_server_alerts(context: ContextTypes.DEFAULT_TYPE) -> None:
 async def check_security_events(context: ContextTypes.DEFAULT_TYPE) -> None:
     cfg = context.application.bot_data["config"]
     monitor: AuthLogMonitor | None = context.application.bot_data.get("auth_monitor")
+    firewall = context.application.bot_data.get("firewall")
     if not cfg.security_enabled or not monitor:
         return
+
+    if firewall:
+        now = time.time()
+        last_clean = context.application.bot_data.get("last_ban_cleanup", 0.0)
+        if now - last_clean >= 60:
+            context.application.bot_data["last_ban_cleanup"] = now
+            await asyncio.to_thread(firewall.cleanup_expired_blocks)
+
+    from providers.security import format_duration
 
     events = await asyncio.to_thread(monitor.poll_events)
     for ev in events:
         if ev.kind == "blocked":
+            ttl_label = format_duration(cfg.security_ban_duration_sec)
             status_line = (
-                "Auto-Blocked (<code>iptables DROP</code>)"
+                f"Auto-Blocked ({ttl_label}, <code>iptables DROP</code>)"
                 if ev.blocked_ok
                 else f"Block Failed (<code>{escape(ev.block_error)}</code>)"
             )

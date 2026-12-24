@@ -201,6 +201,7 @@ async def collect_all_security(context: ContextTypes.DEFAULT_TYPE) -> str:
 
     sections = []
     if cfg.security_enabled and fw:
+        from providers.security import format_duration, format_remaining_ban
         blocked = fw.list_blocked()
         whitelist = fw.list_whitelist()
         ssh_alert = "ON" if settings.get("security_alert_ssh_login", True) else "OFF"
@@ -209,6 +210,7 @@ async def collect_all_security(context: ContextTypes.DEFAULT_TYPE) -> str:
             "━━━━━━━━━━━━━━━",
             f"• <b>Cloud:</b> <code>{escape(cfg.cloud_provider)}</code>",
             f"• <b>Auto-Block:</b> <code>{cfg.security_max_attempts} fails / {cfg.security_window_sec}s</code>",
+            f"• <b>Ban Duration:</b> <code>{format_duration(cfg.security_ban_duration_sec)}</code>",
             f"• <b>SSH Login Alerts:</b> <code>{ssh_alert}</code>",
             f"• <b>Blocked IPs:</b> <code>{len(blocked)}</code>",
             f"• <b>Whitelist:</b> <code>{escape(', '.join(whitelist))}</code>",
@@ -219,8 +221,8 @@ async def collect_all_security(context: ContextTypes.DEFAULT_TYPE) -> str:
             for ip, info in reversed(list(blocked.items())[-10:]):
                 origin = escape(str(info.get("origin", "-")))
                 reason = escape(str(info.get("reason", "-")))
-                when = escape(str(info.get("blocked_at", "-")))
-                lines.append(f"• <code>{escape(ip)}</code>\n  └ Source: {origin}\n  └ Reason: {reason} ({when})")
+                rem = escape(format_remaining_ban(info))
+                lines.append(f"• <code>{escape(ip)}</code> ({rem})\n  └ Source: {origin}\n  └ Reason: {reason}")
         else:
             lines.append("• No blocked IPs.")
         sections.append("\n".join(lines))

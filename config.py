@@ -90,6 +90,7 @@ class Config:
     security_state_path: str
     security_max_attempts: int
     security_window_sec: int
+    security_ban_duration_sec: int
     security_check_interval_sec: int
     security_alert_ssh_login: bool
     security_whitelist_ips: tuple[str, ...]
@@ -154,6 +155,7 @@ def load_config() -> Config:
         ),
         security_max_attempts=int(os.getenv("SECURITY_MAX_ATTEMPTS", "5")),
         security_window_sec=int(os.getenv("SECURITY_WINDOW_SEC", "300")),
+        security_ban_duration_sec=int(os.getenv("SECURITY_BAN_DURATION_SEC", "86400")),
         security_check_interval_sec=int(os.getenv("SECURITY_CHECK_INTERVAL_SEC", "10")),
         security_alert_ssh_login=_as_bool(os.getenv("SECURITY_ALERT_SSH_LOGIN"), default=True),
         security_whitelist_ips=_as_list(os.getenv("SECURITY_WHITELIST_IPS", "127.0.0.1,::1")),

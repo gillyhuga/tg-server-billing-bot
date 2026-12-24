@@ -57,7 +57,11 @@ def main() -> None:
     firewall: FirewallManager | None = None
     auth_monitor: AuthLogMonitor | None = None
     if cfg.security_enabled:
-        firewall = FirewallManager(cfg.security_state_path, cfg.security_whitelist_ips)
+        firewall = FirewallManager(
+            cfg.security_state_path,
+            cfg.security_whitelist_ips,
+            ban_duration_sec=cfg.security_ban_duration_sec,
+        )
         auth_monitor = AuthLogMonitor(
             log_path=cfg.auth_log_path,
             firewall=firewall,
