@@ -70,12 +70,12 @@ class OCIBillingProvider(BillingProvider):
 
         currency = raw_items[0].currency or "USD"
         total_net = sum(float(i.computed_amount or 0.0) for i in raw_items)
-        # OCI Usage API reports Always Free items as 0.00; attributed/overage items show > 0
+        # Include billed services and active Always Free services (computed_quantity > 0)
         items = [
             BillingItem(service_name=i.service or "Other", amount=float(i.computed_amount or 0.0))
             for i in sorted(raw_items, key=lambda x: float(x.computed_amount or 0.0), reverse=True)
-            if float(i.computed_amount or 0.0) >= 0.01
-        ]
+            if float(i.computed_amount or 0.0) >= 0.01 or float(i.computed_quantity or 0.0) > 0
+        ][:10]
 
         return BillingSummary(
             provider_name=self.name,

@@ -48,7 +48,7 @@ class GCPBillingProvider(BillingProvider):
         FROM `{self._table_id}`
         WHERE invoice.month = FORMAT_DATE('%Y%m', CURRENT_DATE())
         GROUP BY service_name
-        ORDER BY net_cost DESC
+        ORDER BY net_cost DESC, gross_cost DESC
         LIMIT 10
         """
 
@@ -79,7 +79,11 @@ class GCPBillingProvider(BillingProvider):
         total_net = sum(float(r.net_cost or 0.0) for r in rows)
 
         items = [
-            BillingItem(service_name=r.service_name or "Other", amount=float(r.net_cost or 0.0))
+            BillingItem(
+                service_name=r.service_name or "Other",
+                amount=float(r.net_cost or 0.0),
+                gross_amount=float(r.gross_cost or 0.0),
+            )
             for r in rows
             if abs(float(r.gross_cost or 0.0)) >= 0.01 or abs(float(r.net_cost or 0.0)) >= 0.01
         ]
