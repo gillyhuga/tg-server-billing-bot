@@ -1,7 +1,9 @@
 """Base interfaces and data models for cloud billing providers (minimalist English UI)."""
 
 from abc import ABC, abstractmethod
+import calendar
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from html import escape
 
 
@@ -27,6 +29,15 @@ class BillingSummary:
     def exceeds_free_tier(self) -> bool:
         return self.net_cost > 0.01
 
+    def estimate_month_end(self, now: datetime | None = None) -> tuple[float, float, int, int]:
+        """Return (daily_avg_net, estimated_month_end_net, current_day, days_in_month)."""
+        dt = now or datetime.now(timezone.utc)
+        days_in_month = calendar.monthrange(dt.year, dt.month)[1]
+        current_day = max(1, dt.day)
+        daily_avg = self.net_cost / current_day
+        est_total = daily_avg * days_in_month
+        return daily_avg, est_total, current_day, days_in_month
+
     def format_html(self, limit_amount: float | None = None) -> str:
         header = f"<b>Billing Report — {escape(self.provider_name)} (MTD)</b>"
         if self.note:
@@ -37,12 +48,18 @@ class BillingSummary:
         else:
             status_line = "<b>Within Free Tier / Credits</b> (<code>0.00</code>)"
 
+        daily_avg, est_month_end, cur_day, total_days = self.estimate_month_end()
+
         lines = [header, "━━━━━━━━━━━━━━━", f"• <b>Status:</b> {status_line}"]
         if self.gross_cost is not None:
             lines.append(f"• <b>Gross Usage:</b> <code>{self.gross_cost:,.2f} {escape(self.currency)}</code>")
         if self.credits is not None:
             lines.append(f"• <b>Credits / Free Tier:</b> <code>{self.credits:,.2f} {escape(self.currency)}</code>")
-        lines.append(f"• <b>Net Cost:</b> <code>{self.net_cost:,.2f} {escape(self.currency)}</code>")
+        lines.append(f"• <b>Net Cost (MTD):</b> <code>{self.net_cost:,.2f} {escape(self.currency)}</code>")
+        lines.append(f"• <b>Daily Avg:</b> <code>{daily_avg:,.2f} {escape(self.currency)}/day</code>")
+        lines.append(
+            f"• <b>Est. Month-End:</b> <code>{est_month_end:,.2f} {escape(self.currency)}</code> (day {cur_day}/{total_days})"
+        )
 
         if limit_amount is not None and limit_amount > 0:
             lines.append(f"• <b>Auto-Shutdown Limit:</b> <code>{limit_amount:,.2f} {escape(self.currency)}</code>")
