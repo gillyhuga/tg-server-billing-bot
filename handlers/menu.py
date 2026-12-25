@@ -8,14 +8,17 @@ from telegram.ext import ContextTypes
 
 from config import Config
 from handlers.auth import admin_only
+from providers.base import format_money
 from providers.gcp_billing import GCPBillingProvider
 from providers.oci_billing import OCIBillingProvider
+from providers.power import schedule_graceful_reboot
 from providers.remote_agent import (
     RemoteAgentError,
     fetch_remote_security,
     fetch_remote_status,
     fetch_remote_top,
     ping_agent,
+    remote_reboot,
 )
 from providers.security import FirewallManager
 from providers.server import format_server_status, get_server_metrics, get_top_processes
@@ -38,6 +41,9 @@ def build_main_menu_keyboard() -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton("Manage Servers", callback_data="menu:servers"),
                 InlineKeyboardButton("Settings", callback_data="menu:settings"),
+            ],
+            [
+                InlineKeyboardButton("Reboot Server", callback_data="menu:reboot"),
             ],
         ]
     )
@@ -62,6 +68,18 @@ def build_servers_keyboard(registry: ServerRegistry) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
+def build_reboot_keyboard(cfg: Config, registry: ServerRegistry) -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton(f"Reboot: {cfg.server_name} (Master)", callback_data="menu:reboot_ask:__master__")]
+    ]
+    for srv in registry.list_servers():
+        rows.append(
+            [InlineKeyboardButton(f"Reboot: {srv.name}", callback_data=f"menu:reboot_ask:{srv.name}")]
+        )
+    rows.append([InlineKeyboardButton("Back to Menu", callback_data="menu:main")])
+    return InlineKeyboardMarkup(rows)
+
+
 def build_settings_keyboard(settings: RuntimeSettings) -> InlineKeyboardMarkup:
     cpu = int(settings.get("cpu_threshold", 85))
     ram = int(settings.get("ram_threshold", 85))
@@ -72,6 +90,10 @@ def build_settings_keyboard(settings: RuntimeSettings) -> InlineKeyboardMarkup:
     auto_sd = "ON" if settings.get("billing_autoshutdown_enabled", True) else "OFF"
     gcp_lim = float(settings.get("gcp_billing_limit", 1.0))
     oci_lim = float(settings.get("oci_billing_limit", 1.0))
+    gcp_cur = str(settings.get("gcp_currency", "USD")).upper()
+    oci_cur = str(settings.get("oci_currency", "USD")).upper()
+    gcp_lim_str = "OFF" if gcp_lim <= 0 else format_money(gcp_lim, gcp_cur)
+    oci_lim_str = "OFF" if oci_lim <= 0 else format_money(oci_lim, oci_cur)
 
     return InlineKeyboardMarkup(
         [
@@ -87,8 +109,8 @@ def build_settings_keyboard(settings: RuntimeSettings) -> InlineKeyboardMarkup:
                 InlineKeyboardButton(f"OCI Billing: {oci}", callback_data="menu:toggle:oci_enabled"),
             ],
             [
-                InlineKeyboardButton(f"GCP Limit: ${gcp_lim:g}", callback_data="menu:set_blimit:gcp_billing_limit"),
-                InlineKeyboardButton(f"OCI Limit: ${oci_lim:g}", callback_data="menu:set_blimit:oci_billing_limit"),
+                InlineKeyboardButton(f"GCP Limit: {gcp_lim_str}", callback_data="menu:set_blimit:gcp_billing_limit"),
+                InlineKeyboardButton(f"OCI Limit: {oci_lim_str}", callback_data="menu:set_blimit:oci_billing_limit"),
             ],
             [
                 InlineKeyboardButton(
@@ -181,6 +203,8 @@ async def collect_all_billing(context: ContextTypes.DEFAULT_TYPE) -> str:
     for provider in providers:
         try:
             summary = await asyncio.to_thread(provider.get_monthly_summary)
+            if summary.currency and not summary.note:
+                settings.set(f"{provider.key}_currency", summary.currency.upper())
             limit_key = f"{provider.key}_billing_limit"
             limit_val = float(settings.get(limit_key, 1.0)) if settings.get("billing_autoshutdown_enabled", True) else None
             sections.append(summary.format_html(limit_amount=limit_val))
@@ -465,16 +489,97 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
 
-    if data.startswith("menu:set_blimit:"):
-        limit_key = data.split("menu:set_blimit:", 1)[1]
-        label = "GCP" if "gcp" in limit_key else "OCI"
-        context.user_data["pending_action"] = {"type": "set_billing_limit", "key": limit_key, "label": label}
+    if data == "menu:reboot":
+        context.user_data.pop("pending_action", None)
         await _send_at_bottom(
             query,
             context,
-            f"<b>Set {label} Billing Auto-Shutdown Limit</b>\n"
+            "<b>Reboot Server</b>\n"
             "━━━━━━━━━━━━━━━\n"
-            "Send the Net Cost limit in USD (e.g. <code>1</code>, <code>2.5</code>, or <code>5</code>).\n"
+            "Select the server you want to reboot (confirmation required):",
+            reply_markup=build_reboot_keyboard(cfg, registry),
+        )
+        return
+
+    if data.startswith("menu:reboot_ask:"):
+        target = data.split("menu:reboot_ask:", 1)[1]
+        display_name = f"{cfg.server_name} (Master)" if target == "__master__" else target
+        await _send_at_bottom(
+            query,
+            context,
+            f"<b>Confirm Reboot</b>\n"
+            f"━━━━━━━━━━━━━━━\n"
+            f"Are you sure you want to gracefully reboot <b>{escape(display_name)}</b>?\n"
+            f"Active connections and containers will briefly restart (~1–2 minutes).",
+            reply_markup=InlineKeyboardMarkup(
+                [
+                    [InlineKeyboardButton(f"Confirm Reboot: {display_name}", callback_data=f"menu:reboot_confirm:{target}")],
+                    [InlineKeyboardButton("Cancel", callback_data="menu:reboot")],
+                ]
+            ),
+        )
+        return
+
+    if data.startswith("menu:reboot_confirm:"):
+        target = data.split("menu:reboot_confirm:", 1)[1]
+        if target == "__master__":
+            await _send_at_bottom(
+                query,
+                context,
+                f"<b>Rebooting {escape(cfg.server_name)} (Master)</b>\n"
+                "━━━━━━━━━━━━━━━\n"
+                "Graceful reboot initiated (3 seconds). Bot will reconnect automatically once back online.",
+                reply_markup=build_back_keyboard(),
+            )
+            schedule_graceful_reboot(delay_sec=3, reason="Manual Telegram Reboot")
+            return
+
+        srv = registry.get(target)
+        if not srv:
+            await _send_at_bottom(
+                query,
+                context,
+                f"Server <b>{escape(target)}</b> not found.",
+                reply_markup=build_reboot_keyboard(cfg, registry),
+            )
+            return
+
+        try:
+            ok, msg = await asyncio.to_thread(remote_reboot, srv, "Manual Telegram Reboot")
+            status = "OK" if ok else "FAILED"
+            text = (
+                f"<b>Reboot [{status}]: {escape(srv.name)}</b>\n"
+                f"━━━━━━━━━━━━━━━\n"
+                f"• {escape(msg)}"
+            )
+        except RemoteAgentError as exc:
+            text = (
+                f"<b>Reboot [FAILED]: {escape(srv.name)}</b>\n"
+                f"━━━━━━━━━━━━━━━\n"
+                f"• <code>{escape(str(exc))}</code>"
+            )
+        await _send_at_bottom(query, context, text, reply_markup=build_back_keyboard())
+        return
+
+    if data.startswith("menu:set_blimit:"):
+        limit_key = data.split("menu:set_blimit:", 1)[1]
+        cloud_key = "gcp" if "gcp" in limit_key else "oci"
+        label = cloud_key.upper()
+        cur = str(settings.get(f"{cloud_key}_currency", "USD")).upper()
+        example = "<code>15000</code> or <code>50000</code>" if cur == "IDR" else "<code>1</code>, <code>2.5</code>, or <code>5</code>"
+        context.user_data["pending_action"] = {
+            "type": "set_billing_limit",
+            "key": limit_key,
+            "cloud": cloud_key,
+            "label": label,
+            "currency": cur,
+        }
+        await _send_at_bottom(
+            query,
+            context,
+            f"<b>Set {label} Billing Auto-Shutdown Limit ({cur})</b>\n"
+            "━━━━━━━━━━━━━━━\n"
+            f"Send the Net Cost limit in <b>{cur}</b> (e.g. {example}).\n"
             "Send <code>0</code> to disable auto-shutdown for this provider.\n"
             "Send /cancel to abort.",
             reply_markup=InlineKeyboardMarkup(
@@ -562,20 +667,22 @@ async def handle_pending_input(update: Update, context: ContextTypes.DEFAULT_TYP
     if action_type == "set_billing_limit":
         key = pending["key"]
         label = pending["label"]
+        cur = pending.get("currency") or str(settings.get(f"{pending.get('cloud', 'gcp')}_currency", "USD")).upper()
         try:
-            val = float(text.replace(",", "."))
+            cleaned = text.replace(",", "") if cur == "IDR" else text.replace(",", ".")
+            val = float(cleaned)
             if val < 0:
                 raise ValueError
         except ValueError:
             await update.message.reply_text(
-                "Please enter a valid number >= 0 (e.g. <code>1</code>, <code>2.5</code>, or <code>5</code>).",
+                f"Please enter a valid number >= 0 in <b>{cur}</b>.",
                 parse_mode=ParseMode.HTML,
             )
             return
 
         settings.set(key, val)
         context.user_data.pop("pending_action", None)
-        desc = "Disabled (0)" if val == 0 else f"${val:,.2f}"
+        desc = "Disabled (0)" if val == 0 else format_money(val, cur)
         await update.message.reply_text(
             f"Updated <b>{escape(label)}</b> billing auto-shutdown limit to <code>{desc}</code>.",
             reply_markup=build_settings_keyboard(settings),

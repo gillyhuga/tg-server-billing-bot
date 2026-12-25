@@ -138,9 +138,13 @@ async def check_billing_guard(context: ContextTypes.DEFAULT_TYPE) -> None:
             logger.warning("Billing guard query failed for %s: %s", key, exc)
             continue
 
+        if summary.currency and not summary.note:
+            settings.set(f"{key}_currency", summary.currency.upper())
+
         if summary.note or summary.net_cost < limit_val:
             continue
 
+        from providers.base import format_money
         include_master, remotes = await _find_target_servers(cfg, registry, key)
         target_names = [srv.name for srv in remotes]
         if include_master:
@@ -149,7 +153,10 @@ async def check_billing_guard(context: ContextTypes.DEFAULT_TYPE) -> None:
 
         countdown_sec = cfg.billing_shutdown_countdown_sec
         countdown_min = max(1, round(countdown_sec / 60))
-        reason = f"{summary.provider_name} net cost ({summary.net_cost:,.2f} {summary.currency}) >= limit {limit_val:,.2f}"
+        reason = (
+            f"{summary.provider_name} net cost ({format_money(summary.net_cost, summary.currency)}) "
+            f">= limit {format_money(limit_val, summary.currency)}"
+        )
 
         job_name = f"billing_shutdown_{key}"
         job = context.application.job_queue.run_once(

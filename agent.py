@@ -230,7 +230,16 @@ def run_agent(cfg: Config) -> None:
                 schedule_graceful_shutdown(delay_sec=3, reason=reason)
                 self._send_json(
                     200,
-                    {"ok": True, "message": f"Graceful shutdown dimulai di {cfg.server_name} (3 detik)."},
+                    {"ok": True, "message": f"Graceful shutdown initiated on {cfg.server_name} (3s)."},
+                )
+                return
+            if self.path == "/reboot":
+                from providers.power import schedule_graceful_reboot
+                reason = str(data.get("reason", "Manual Telegram Reboot")).strip()
+                schedule_graceful_reboot(delay_sec=3, reason=reason)
+                self._send_json(
+                    200,
+                    {"ok": True, "message": f"Graceful reboot initiated on {cfg.server_name} (3s)."},
                 )
                 return
             if not firewall:

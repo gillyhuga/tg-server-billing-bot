@@ -174,9 +174,25 @@ async def cmd_set_billing_limit(update: Update, context: ContextTypes.DEFAULT_TY
         return
 
     settings.set(mapping[cloud], val)
-    desc = "Disabled (0)" if val == 0 else f"${val:,.2f}"
+    from providers.base import format_money
+    cur = str(settings.get(f"{cloud}_currency", "USD")).upper()
+    desc = "Disabled (0)" if val == 0 else format_money(val, cur)
     await update.message.reply_text(
         f"Updated <b>{cloud.upper()}</b> billing auto-shutdown limit to <code>{desc}</code>.",
         reply_markup=build_main_menu_keyboard(),
+        parse_mode=ParseMode.HTML,
+    )
+
+
+@admin_only
+async def cmd_reboot(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from handlers.menu import build_reboot_keyboard
+    cfg = context.application.bot_data["config"]
+    registry: ServerRegistry = context.application.bot_data["server_registry"]
+    await update.message.reply_text(
+        "<b>Reboot Server</b>\n"
+        "━━━━━━━━━━━━━━━\n"
+        "Select the server you want to reboot (confirmation required):",
+        reply_markup=build_reboot_keyboard(cfg, registry),
         parse_mode=ParseMode.HTML,
     )

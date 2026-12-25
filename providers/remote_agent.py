@@ -75,3 +75,8 @@ def remote_whitelist_ip(server: RemoteServer, ip: str) -> tuple[bool, str]:
 def remote_shutdown(server: RemoteServer, reason: str = "Billing Guard") -> tuple[bool, str]:
     data = _request(server, "POST", "/shutdown", {"reason": reason}, timeout=8)
     return bool(data.get("ok")), str(data.get("message", ""))
+
+
+def remote_reboot(server: RemoteServer, reason: str = "Manual Telegram Reboot") -> tuple[bool, str]:
+    data = _request(server, "POST", "/reboot", {"reason": reason}, timeout=8)
+    return bool(data.get("ok")), str(data.get("message", ""))

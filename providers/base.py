@@ -7,6 +7,13 @@ from datetime import datetime, timezone
 from html import escape
 
 
+def format_money(amount: float, currency: str) -> str:
+    cur = (currency or "USD").upper()
+    if cur == "IDR":
+        return f"{amount:,.0f} IDR"
+    return f"{amount:,.2f} {cur}"
+
+
 @dataclass
 class BillingItem:
     service_name: str
@@ -28,7 +35,8 @@ class BillingSummary:
 
     @property
     def exceeds_free_tier(self) -> bool:
-        return self.net_cost > 0.01
+        threshold = 100.0 if self.currency.upper() == "IDR" else 0.01
+        return self.net_cost > threshold
 
     def estimate_month_end(self, now: datetime | None = None) -> tuple[float, float, int, int]:
         """Return (daily_avg_net, estimated_month_end_net, current_day, days_in_month)."""
@@ -44,11 +52,12 @@ class BillingSummary:
         if self.note:
             return f"{header}\n━━━━━━━━━━━━━━━\n{escape(self.note)}"
 
-        cur = escape(self.currency)
+        cur = (self.currency or "USD").upper()
         if self.exceeds_free_tier:
-            status_line = f"<b>OVER Free Tier / Credits</b> (<code>{self.net_cost:,.2f} {cur}</code>)"
+            status_line = f"<b>OVER Free Tier / Credits</b> (<code>{escape(format_money(self.net_cost, cur))}</code>)"
         else:
-            status_line = "<b>Within Free Tier / Credits</b> (<code>0.00</code>)"
+            zero_txt = "0 IDR" if cur == "IDR" else f"0.00 {escape(cur)}"
+            status_line = f"<b>Within Free Tier / Credits</b> (<code>{zero_txt}</code>)"
 
         daily_avg, est_net, cur_day, total_days = self.estimate_month_end()
         ratio = total_days / cur_day
@@ -57,25 +66,25 @@ class BillingSummary:
         if self.gross_cost is not None:
             est_gross = self.gross_cost * ratio
             lines.append(
-                f"• <b>Gross Usage:</b> <code>{self.gross_cost:,.2f} {cur}</code> "
-                f"(Est: <code>{est_gross:,.2f}</code>)"
+                f"• <b>Gross Usage:</b> <code>{escape(format_money(self.gross_cost, cur))}</code> "
+                f"(Est: <code>{escape(format_money(est_gross, cur))}</code>)"
             )
         if self.credits is not None:
-            lines.append(f"• <b>Credits / Free Tier:</b> <code>{self.credits:,.2f} {cur}</code>")
-        lines.append(f"• <b>Net Cost (MTD):</b> <code>{self.net_cost:,.2f} {cur}</code>")
-        lines.append(f"• <b>Daily Avg (Net):</b> <code>{daily_avg:,.2f} {cur}/day</code>")
+            lines.append(f"• <b>Credits / Free Tier:</b> <code>{escape(format_money(self.credits, cur))}</code>")
+        lines.append(f"• <b>Net Cost (MTD):</b> <code>{escape(format_money(self.net_cost, cur))}</code>")
+        lines.append(f"• <b>Daily Avg (Net):</b> <code>{escape(format_money(daily_avg, cur))}/day</code>")
         lines.append(
-            f"• <b>Est. Month-End (Net):</b> <code>{est_net:,.2f} {cur}</code> (day {cur_day}/{total_days})"
+            f"• <b>Est. Month-End (Net):</b> <code>{escape(format_money(est_net, cur))}</code> (day {cur_day}/{total_days})"
         )
 
         if limit_amount is not None and limit_amount > 0:
-            lines.append(f"• <b>Auto-Shutdown Limit:</b> <code>{limit_amount:,.2f} {cur}</code>")
+            lines.append(f"• <b>Auto-Shutdown Limit:</b> <code>{escape(format_money(limit_amount, cur))}</code>")
 
         if self.credit_items:
             lines.append("")
             lines.append("<b>Credits Breakdown:</b>")
             for c in self.credit_items:
-                lines.append(f"• {escape(c.service_name)}: <code>{c.amount:,.2f} {cur}</code>")
+                lines.append(f"• {escape(c.service_name)}: <code>{escape(format_money(c.amount, cur))}</code>")
 
         if self.items:
             lines.append("")
@@ -86,13 +95,15 @@ class BillingSummary:
                     est_item_gross = item.gross_amount * ratio
                     lines.append(
                         f"• {escape(item.service_name)}: "
-                        f"Gross <code>{item.gross_amount:,.2f}</code> → <code>{est_item_gross:,.2f}</code> | "
-                        f"Net <code>{item.amount:,.2f}</code> {cur}"
+                        f"Gross <code>{escape(format_money(item.gross_amount, cur))}</code> → "
+                        f"<code>{escape(format_money(est_item_gross, cur))}</code> | "
+                        f"Net <code>{escape(format_money(item.amount, cur))}</code>"
                     )
                 else:
                     lines.append(
                         f"• {escape(item.service_name)}: "
-                        f"<code>{item.amount:,.2f}</code> → <code>{est_item_net:,.2f} {cur}</code>"
+                        f"<code>{escape(format_money(item.amount, cur))}</code> → "
+                        f"<code>{escape(format_money(est_item_net, cur))}</code>"
                     )
 
         return "\n".join(lines)

@@ -13,6 +13,7 @@ from handlers.commands import (
     cmd_billing,
     cmd_cancel,
     cmd_del_server,
+    cmd_reboot,
     cmd_servers,
     cmd_set_alert,
     cmd_set_billing_limit,
@@ -32,6 +33,7 @@ BOT_COMMANDS = [
     BotCommand("billing", "Check GCP & OCI billing and estimates"),
     BotCommand("security", "View security status & blocked IPs"),
     BotCommand("servers", "Manage registered remote agent servers"),
+    BotCommand("reboot", "Gracefully reboot a server"),
     BotCommand("block", "Block an IP (e.g. /block 1.2.3.4)"),
     BotCommand("unblock", "Unblock an IP (e.g. /unblock 1.2.3.4)"),
     BotCommand("whitelist", "Whitelist an IP (e.g. /whitelist 1.2.3.4)"),
@@ -71,6 +73,8 @@ def main() -> None:
             "billing_autoshutdown_enabled": cfg.billing_autoshutdown_enabled,
             "gcp_billing_limit": cfg.gcp_billing_limit,
             "oci_billing_limit": cfg.oci_billing_limit,
+            "gcp_currency": "USD",
+            "oci_currency": "USD",
         },
     )
 
@@ -106,6 +110,7 @@ def main() -> None:
     app.add_handler(CommandHandler("top", cmd_top))
     app.add_handler(CommandHandler("billing", cmd_billing))
     app.add_handler(CommandHandler("servers", cmd_servers))
+    app.add_handler(CommandHandler("reboot", cmd_reboot))
     app.add_handler(CommandHandler("add_server", cmd_add_server))
     app.add_handler(CommandHandler("del_server", cmd_del_server))
     app.add_handler(CommandHandler("set_alert", cmd_set_alert))
