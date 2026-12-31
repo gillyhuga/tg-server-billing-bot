@@ -126,14 +126,17 @@ def _resource_loop(cfg: Config) -> None:
     time.sleep(20)
     while True:
         try:
-            m = get_server_metrics(cfg.disk_path)
+            m = get_server_metrics(cfg.disk_path, cfg.extra_disk_paths)
             warnings = []
             if m.cpu_pct >= cfg.cpu_threshold:
                 warnings.append(f"High CPU: {m.cpu_pct:.1f}% (limit {cfg.cpu_threshold:.0f}%)")
             if m.ram_pct >= cfg.ram_threshold:
                 warnings.append(f"High RAM: {m.ram_pct:.1f}% (limit {cfg.ram_threshold:.0f}%)")
             if m.disk_pct >= cfg.disk_threshold:
-                warnings.append(f"High Disk: {m.disk_pct:.1f}% (limit {cfg.disk_threshold:.0f}%)")
+                warnings.append(f"High Disk (/): {m.disk_pct:.1f}% (limit {cfg.disk_threshold:.0f}%)")
+            for d in m.extra_disks:
+                if d.pct >= cfg.disk_threshold:
+                    warnings.append(f"High Disk ({d.label}): {d.pct:.1f}% (limit {cfg.disk_threshold:.0f}%)")
 
             now = time.time()
             if warnings and (now - last_alert >= cfg.alert_cooldown_sec):
@@ -211,7 +214,7 @@ def run_agent(cfg: Config) -> None:
                     },
                 )
             elif self.path == "/status":
-                m = get_server_metrics(cfg.disk_path)
+                m = get_server_metrics(cfg.disk_path, cfg.extra_disk_paths)
                 self._send_json(200, {"ok": True, "html": format_server_status(cfg.server_name, m)})
             elif self.path == "/top":
                 self._send_json(200, {"ok": True, "html": f"<b>{escape(cfg.server_name)}</b>\n{get_top_processes(5)}"})

@@ -144,7 +144,7 @@ async def collect_all_status(context: ContextTypes.DEFAULT_TYPE) -> str:
     cfg: Config = context.application.bot_data["config"]
     registry: ServerRegistry = context.application.bot_data["server_registry"]
 
-    local_metrics = await asyncio.to_thread(get_server_metrics, cfg.disk_path)
+    local_metrics = await asyncio.to_thread(get_server_metrics, cfg.disk_path, cfg.extra_disk_paths)
     sections = [format_server_status(f"{cfg.server_name} (Master)", local_metrics)]
 
     for srv in registry.list_servers():

@@ -21,7 +21,7 @@ async def check_server_alerts(context: ContextTypes.DEFAULT_TYPE) -> None:
     ram_thr = float(settings.get("ram_threshold", cfg.ram_threshold))
     disk_thr = float(settings.get("disk_threshold", cfg.disk_threshold))
 
-    metrics = await asyncio.to_thread(get_server_metrics, cfg.disk_path)
+    metrics = await asyncio.to_thread(get_server_metrics, cfg.disk_path, cfg.extra_disk_paths)
     warnings: list[str] = []
 
     if metrics.cpu_pct >= cpu_thr:
@@ -29,7 +29,10 @@ async def check_server_alerts(context: ContextTypes.DEFAULT_TYPE) -> None:
     if metrics.ram_pct >= ram_thr:
         warnings.append(f"High RAM: {metrics.ram_pct:.1f}% (limit {ram_thr:.0f}%)")
     if metrics.disk_pct >= disk_thr:
-        warnings.append(f"High Disk: {metrics.disk_pct:.1f}% (limit {disk_thr:.0f}%)")
+        warnings.append(f"High Disk (/): {metrics.disk_pct:.1f}% (limit {disk_thr:.0f}%)")
+    for d in metrics.extra_disks:
+        if d.pct >= disk_thr:
+            warnings.append(f"High Disk ({d.label}): {d.pct:.1f}% (limit {disk_thr:.0f}%)")
 
     now = time.time()
     if warnings and (now - last_alert_time >= cfg.alert_cooldown_sec):

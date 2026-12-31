@@ -49,6 +49,7 @@ class Config:
     server_name: str
     cloud_provider: str
     disk_path: str
+    extra_disk_paths: tuple[str, ...]
 
     # Agent HTTP server settings (used when bot_mode == "agent")
     agent_host: str
@@ -122,6 +123,7 @@ def load_config() -> Config:
         server_name=os.getenv("SERVER_NAME", "Linux-VM").strip(),
         cloud_provider=os.getenv("CLOUD_PROVIDER", "").strip() or _detect_cloud_provider(),
         disk_path=os.getenv("DISK_PATH", "/").strip() or "/",
+        extra_disk_paths=_as_list(os.getenv("EXTRA_DISK_PATHS", "/data")),
         agent_host=os.getenv("AGENT_HOST", "0.0.0.0").strip(),
         agent_port=int(os.getenv("AGENT_PORT", "9100")),
         agent_secret=agent_secret,
