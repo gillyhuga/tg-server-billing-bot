@@ -348,7 +348,7 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         prev_text = query.message.text or ""
         is_report = any(
             marker in prev_text
-            for marker in ("Server Status:", "Top 5 Processes", "Billing Report", "Security Status:", "OCI Always Free Quota")
+            for marker in ("Server Status:", "Top 5 Processes", "Billing Report", "Security Status:", "OCI Quota")
         )
         await _send_at_bottom(
             query,
