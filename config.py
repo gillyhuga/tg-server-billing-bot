@@ -59,7 +59,10 @@ class Config:
     # Persistent state paths
     servers_file_path: str
     runtime_settings_path: str
+    metrics_history_path: str
     watchdog_interval_sec: int
+    daily_report_enabled: bool
+    daily_report_hour_utc: int
 
     # Resource thresholds
     cpu_threshold: float
@@ -133,7 +136,12 @@ def load_config() -> Config:
         runtime_settings_path=os.path.expanduser(
             os.getenv("RUNTIME_SETTINGS_PATH", "./secrets/runtime_settings.json").strip()
         ),
+        metrics_history_path=os.path.expanduser(
+            os.getenv("METRICS_HISTORY_PATH", "./secrets/metrics_history.json").strip()
+        ),
         watchdog_interval_sec=int(os.getenv("WATCHDOG_INTERVAL_SEC", "60")),
+        daily_report_enabled=_as_bool(os.getenv("DAILY_REPORT_ENABLED"), default=True),
+        daily_report_hour_utc=int(os.getenv("DAILY_REPORT_HOUR_UTC", "1")),  # 01:00 UTC = 08:00 WIB
         cpu_threshold=float(os.getenv("CPU_THRESHOLD", "85")),
         ram_threshold=float(os.getenv("RAM_THRESHOLD", "85")),
         disk_threshold=float(os.getenv("DISK_THRESHOLD", "90")),

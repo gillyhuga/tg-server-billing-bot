@@ -43,6 +43,10 @@ def fetch_remote_status(server: RemoteServer) -> str:
     return data.get("html", "Data status kosong.")
 
 
+def fetch_remote_metrics(server: RemoteServer) -> dict:
+    return _request(server, "GET", "/metrics", timeout=8)
+
+
 def fetch_remote_top(server: RemoteServer) -> str:
     data = _request(server, "GET", "/top")
     return data.get("html", "Data top kosong.")

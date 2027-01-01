@@ -1,5 +1,6 @@
 """Entry point for Telegram Server, Security & Cloud Billing Monitor Bot (Master & Agent)."""
 
+from datetime import time as dt_time, timezone
 import logging
 from telegram import BotCommand
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters
@@ -15,6 +16,7 @@ from handlers.commands import (
     cmd_del_server,
     cmd_oci_quota,
     cmd_reboot,
+    cmd_report,
     cmd_servers,
     cmd_set_alert,
     cmd_set_billing_limit,
@@ -22,13 +24,16 @@ from handlers.commands import (
     cmd_status,
     cmd_top,
 )
+from handlers.daily_report import sample_all_servers, send_scheduled_daily_report
 from handlers.menu import handle_menu_callback, handle_pending_input
 from handlers.security_commands import cmd_block, cmd_security, cmd_unblock, cmd_whitelist
 from providers.security import AuthLogMonitor, FirewallManager
+from storage.metrics_history import MetricsHistoryStore
 from storage.state import RuntimeSettings, ServerRegistry
 
 BOT_COMMANDS = [
     BotCommand("menu", "Open interactive menu"),
+    BotCommand("report", "Generate Daily Report card (PNG)"),
     BotCommand("status", "Check CPU, RAM, Disk & Uptime"),
     BotCommand("top", "Show top 5 RAM processes"),
     BotCommand("billing", "Check GCP & OCI billing and estimates"),
@@ -63,6 +68,7 @@ def main() -> None:
         return
 
     registry = ServerRegistry(cfg.servers_file_path)
+    metrics_history = MetricsHistoryStore(cfg.metrics_history_path)
     runtime_settings = RuntimeSettings(
         cfg.runtime_settings_path,
         defaults={
@@ -73,6 +79,7 @@ def main() -> None:
             "oci_enabled": cfg.oci_enabled,
             "security_alert_ssh_login": cfg.security_alert_ssh_login,
             "billing_autoshutdown_enabled": cfg.billing_autoshutdown_enabled,
+            "daily_report_enabled": cfg.daily_report_enabled,
             "gcp_billing_limit": cfg.gcp_billing_limit,
             "oci_billing_limit": cfg.oci_billing_limit,
             "gcp_currency": "USD",
@@ -99,6 +106,7 @@ def main() -> None:
     app = Application.builder().token(cfg.bot_token).post_init(_setup_bot_commands).build()
     app.bot_data["config"] = cfg
     app.bot_data["server_registry"] = registry
+    app.bot_data["metrics_history"] = metrics_history
     app.bot_data["runtime_settings"] = runtime_settings
     app.bot_data["firewall"] = firewall
     app.bot_data["auth_monitor"] = auth_monitor
@@ -108,6 +116,7 @@ def main() -> None:
     # Slash commands
     app.add_handler(CommandHandler(["start", "menu", "help"], cmd_start))
     app.add_handler(CommandHandler("cancel", cmd_cancel))
+    app.add_handler(CommandHandler("report", cmd_report))
     app.add_handler(CommandHandler("status", cmd_status))
     app.add_handler(CommandHandler("top", cmd_top))
     app.add_handler(CommandHandler("billing", cmd_billing))
@@ -140,9 +149,18 @@ def main() -> None:
         first=20,
     )
     app.job_queue.run_repeating(
+        sample_all_servers,
+        interval=900,  # every 15 minutes for 24h avg/peak & 7d idle tracking
+        first=15,
+    )
+    app.job_queue.run_repeating(
         check_billing_guard,
         interval=cfg.billing_check_interval_sec,
         first=90,
+    )
+    app.job_queue.run_daily(
+        send_scheduled_daily_report,
+        time=dt_time(hour=cfg.daily_report_hour_utc % 24, minute=0, tzinfo=timezone.utc),
     )
     if cfg.security_enabled:
         app.job_queue.run_repeating(

@@ -18,6 +18,7 @@ services:
       - SECURITY_STATE_PATH=/app/secrets/security_state.json
       - SERVERS_FILE_PATH=/app/secrets/servers.json
       - RUNTIME_SETTINGS_PATH=/app/secrets/runtime_settings.json
+      - METRICS_HISTORY_PATH=/app/secrets/metrics_history.json
     volumes:
       # Mount root filesystem host (read-only, rslave) agar partisi seperti /data ikut terbaca akurat
       - /:/host:ro,rslave

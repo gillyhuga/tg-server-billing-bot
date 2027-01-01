@@ -207,3 +207,26 @@ async def cmd_oci_quota(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         get_oci_free_quota_html, cfg.oci_config_path, cfg.oci_tenancy_ocid
     )
     await msg.edit_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
+
+
+@admin_only
+async def cmd_report(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from handlers.daily_report import build_daily_report_card
+    msg = await update.message.reply_text("Generating Daily Report card...")
+    try:
+        png = await build_daily_report_card(context)
+        try:
+            await msg.delete()
+        except Exception:
+            pass
+        await context.bot.send_photo(
+            chat_id=update.effective_chat.id,
+            photo=png,
+            reply_markup=build_back_keyboard(),
+        )
+    except Exception as exc:
+        await msg.edit_text(
+            f"Failed to generate report card: <code>{escape(str(exc))}</code>",
+            reply_markup=build_back_keyboard(),
+            parse_mode=ParseMode.HTML,
+        )

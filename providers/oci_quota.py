@@ -312,3 +312,41 @@ def get_oci_free_quota_html(config_path: str, tenancy_ocid: str = "") -> str:
         lines.append(f"• <b>Monthly Usage API:</b> Unavailable (<code>{escape(usage_err[:120])}</code>)")
 
     return "\n".join(lines)
+
+
+def get_oci_quota_table_rows(config_path: str, tenancy_ocid: str = "") -> list[tuple[str, str, str, str]]:
+    """Return compact table rows [(Resource, Used, Limit, Pct)] for the PNG Daily Report card."""
+    try:
+        import oci
+    except ImportError:
+        return []
+    if not os.path.isfile(config_path):
+        return []
+
+    oci_config = oci.config.from_file(config_path)
+    tenancy_id = tenancy_ocid or oci_config.get("tenancy", "")
+
+    api_limits = _fetch_service_limits(oci, oci_config, tenancy_id)
+    cs_data, _ = _fetch_compute_and_storage(oci, oci_config, tenancy_id)
+    usage_data, _ = _fetch_monthly_usage(oci, oci_config, tenancy_id)
+
+    lim_arm_ocpu = api_limits["arm_ocpu"] or DEFAULT_ARM_OCPU
+    lim_arm_ram = api_limits["arm_ram_gb"] or DEFAULT_ARM_RAM_GB
+    lim_storage = api_limits["storage_gb"] or DEFAULT_STORAGE_GB
+
+    rows: list[tuple[str, str, str, str]] = []
+    if cs_data:
+        ocpu = cs_data["arm_ocpu"]
+        ram = cs_data["arm_ram_gb"]
+        storage = cs_data["total_storage_gb"]
+        rows.append(("ARM OCPU", f"{ocpu:g}", f"{lim_arm_ocpu:g}", f"{_pct(ocpu, lim_arm_ocpu):.0f}%"))
+        rows.append(("ARM RAM", f"{ram:g} GB", f"{lim_arm_ram:g} GB", f"{_pct(ram, lim_arm_ram):.0f}%"))
+        rows.append(("Block+Boot Disk", f"{storage:.0f} GB", f"{lim_storage:.0f} GB", f"{_pct(storage, lim_storage):.0f}%"))
+    if usage_data:
+        ocpu_h = usage_data["arm_ocpu_hrs"]
+        gb_h = usage_data["arm_gb_hrs"]
+        egress = usage_data["egress_gb"]
+        rows.append(("OCPU-Hours (MTD)", f"{ocpu_h:,.0f}", f"{DEFAULT_ARM_OCPU_HOURS:,.0f}", f"{_pct(ocpu_h, DEFAULT_ARM_OCPU_HOURS):.1f}%"))
+        rows.append(("GB-Hours (MTD)", f"{gb_h:,.0f}", f"{DEFAULT_ARM_GB_HOURS:,.0f}", f"{_pct(gb_h, DEFAULT_ARM_GB_HOURS):.1f}%"))
+        rows.append(("Outbound Egress", f"{egress:,.1f} GB", f"{DEFAULT_EGRESS_GB:,.0f} GB", f"{_pct(egress, DEFAULT_EGRESS_GB):.2f}%"))
+    return rows

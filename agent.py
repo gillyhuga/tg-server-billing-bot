@@ -216,6 +216,21 @@ def run_agent(cfg: Config) -> None:
             elif self.path == "/status":
                 m = get_server_metrics(cfg.disk_path, cfg.extra_disk_paths)
                 self._send_json(200, {"ok": True, "html": format_server_status(cfg.server_name, m)})
+            elif self.path == "/metrics":
+                m = get_server_metrics(cfg.disk_path, cfg.extra_disk_paths)
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "server_name": cfg.server_name,
+                        "cpu_pct": m.cpu_pct,
+                        "ram_pct": m.ram_pct,
+                        "disk_used_gb": m.disk_used_gb,
+                        "disk_total_gb": m.disk_total_gb,
+                        "disk_pct": m.disk_pct,
+                        "net_total_gb": m.net_sent_gb + m.net_recv_gb,
+                    },
+                )
             elif self.path == "/top":
                 self._send_json(200, {"ok": True, "html": f"<b>{escape(cfg.server_name)}</b>\n{get_top_processes(5)}"})
             elif self.path == "/security":

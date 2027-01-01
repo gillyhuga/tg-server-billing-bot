@@ -43,7 +43,10 @@ def build_main_menu_keyboard() -> InlineKeyboardMarkup:
                 InlineKeyboardButton("Settings", callback_data="menu:settings"),
             ],
             [
+                InlineKeyboardButton("Daily Report (Card)", callback_data="menu:report"),
                 InlineKeyboardButton("OCI Free Quota", callback_data="menu:oci_quota"),
+            ],
+            [
                 InlineKeyboardButton("Reboot Server", callback_data="menu:reboot"),
             ],
         ]
@@ -89,6 +92,7 @@ def build_settings_keyboard(settings: RuntimeSettings) -> InlineKeyboardMarkup:
     oci = "ON" if settings.get("oci_enabled", False) else "OFF"
     ssh_login = "ON" if settings.get("security_alert_ssh_login", True) else "OFF"
     auto_sd = "ON" if settings.get("billing_autoshutdown_enabled", True) else "OFF"
+    daily_rep = "ON" if settings.get("daily_report_enabled", True) else "OFF"
     gcp_lim = float(settings.get("gcp_billing_limit", 1.0))
     oci_lim = float(settings.get("oci_billing_limit", 1.0))
     gcp_cur = str(settings.get("gcp_currency", "USD")).upper()
@@ -123,6 +127,10 @@ def build_settings_keyboard(settings: RuntimeSettings) -> InlineKeyboardMarkup:
                 InlineKeyboardButton(
                     f"SSH Login Alerts: {ssh_login}",
                     callback_data="menu:toggle:security_alert_ssh_login",
+                ),
+                InlineKeyboardButton(
+                    f"Daily Report: {daily_rep}",
+                    callback_data="menu:toggle:daily_report_enabled",
                 ),
             ],
             [InlineKeyboardButton("Back to Menu", callback_data="menu:main")],
@@ -346,7 +354,7 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         context.user_data.pop("pending_action", None)
         # Preserve previous report messages in chat history while posting fresh menu at bottom
         prev_text = query.message.text or ""
-        is_report = any(
+        is_report = bool(query.message.photo) or any(
             marker in prev_text
             for marker in ("Server Status:", "Top 5 Processes", "Billing Report", "Security Status:", "OCI Quota")
         )
@@ -357,6 +365,28 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
             reply_markup=build_main_menu_keyboard(),
             keep_previous=is_report,
         )
+        return
+
+    if data == "menu:report":
+        from handlers.daily_report import build_daily_report_card
+        msg = await _send_at_bottom(query, context, "Generating Daily Report card...")
+        try:
+            png = await build_daily_report_card(context)
+            try:
+                await msg.delete()
+            except Exception:
+                pass
+            await context.bot.send_photo(
+                chat_id=query.message.chat_id,
+                photo=png,
+                reply_markup=build_back_keyboard(),
+            )
+        except Exception as exc:
+            await msg.edit_text(
+                f"Failed to generate report card: <code>{escape(str(exc))}</code>",
+                reply_markup=build_back_keyboard(),
+                parse_mode=ParseMode.HTML,
+            )
         return
 
     if data == "menu:oci_quota":
@@ -472,7 +502,13 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
 
     if data.startswith("menu:toggle:"):
         key = data.split("menu:toggle:", 1)[1]
-        if key in {"gcp_enabled", "oci_enabled", "security_alert_ssh_login", "billing_autoshutdown_enabled"}:
+        if key in {
+            "gcp_enabled",
+            "oci_enabled",
+            "security_alert_ssh_login",
+            "billing_autoshutdown_enabled",
+            "daily_report_enabled",
+        }:
             new_val = settings.toggle(key)
             if key == "security_alert_ssh_login":
                 monitor = context.application.bot_data.get("auth_monitor")
