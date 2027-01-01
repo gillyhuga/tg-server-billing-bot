@@ -196,3 +196,14 @@ async def cmd_reboot(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         reply_markup=build_reboot_keyboard(cfg, registry),
         parse_mode=ParseMode.HTML,
     )
+
+
+@admin_only
+async def cmd_oci_quota(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from providers.oci_quota import get_oci_free_quota_html
+    cfg = context.application.bot_data["config"]
+    msg = await update.message.reply_text("Fetching OCI Always Free quota...")
+    text = await asyncio.to_thread(
+        get_oci_free_quota_html, cfg.oci_config_path, cfg.oci_tenancy_ocid
+    )
+    await msg.edit_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)

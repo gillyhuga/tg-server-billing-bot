@@ -13,6 +13,7 @@ from handlers.commands import (
     cmd_billing,
     cmd_cancel,
     cmd_del_server,
+    cmd_oci_quota,
     cmd_reboot,
     cmd_servers,
     cmd_set_alert,
@@ -31,6 +32,7 @@ BOT_COMMANDS = [
     BotCommand("status", "Check CPU, RAM, Disk & Uptime"),
     BotCommand("top", "Show top 5 RAM processes"),
     BotCommand("billing", "Check GCP & OCI billing and estimates"),
+    BotCommand("oci_quota", "Check Oracle Cloud Always Free quota"),
     BotCommand("security", "View security status & blocked IPs"),
     BotCommand("servers", "Manage registered remote agent servers"),
     BotCommand("reboot", "Gracefully reboot a server"),
@@ -109,6 +111,7 @@ def main() -> None:
     app.add_handler(CommandHandler("status", cmd_status))
     app.add_handler(CommandHandler("top", cmd_top))
     app.add_handler(CommandHandler("billing", cmd_billing))
+    app.add_handler(CommandHandler("oci_quota", cmd_oci_quota))
     app.add_handler(CommandHandler("servers", cmd_servers))
     app.add_handler(CommandHandler("reboot", cmd_reboot))
     app.add_handler(CommandHandler("add_server", cmd_add_server))

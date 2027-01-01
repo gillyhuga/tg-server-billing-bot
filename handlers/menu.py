@@ -43,6 +43,7 @@ def build_main_menu_keyboard() -> InlineKeyboardMarkup:
                 InlineKeyboardButton("Settings", callback_data="menu:settings"),
             ],
             [
+                InlineKeyboardButton("OCI Free Quota", callback_data="menu:oci_quota"),
                 InlineKeyboardButton("Reboot Server", callback_data="menu:reboot"),
             ],
         ]
@@ -214,6 +215,17 @@ async def collect_all_billing(context: ContextTypes.DEFAULT_TYPE) -> str:
                 f"━━━━━━━━━━━━━━━\n"
                 f"<code>{escape(str(exc))}</code>"
             )
+
+    if settings.get("oci_enabled", cfg.oci_enabled):
+        from providers.oci_quota import get_oci_free_quota_html
+        try:
+            quota_html = await asyncio.to_thread(
+                get_oci_free_quota_html, cfg.oci_config_path, cfg.oci_tenancy_ocid
+            )
+            sections.append(quota_html)
+        except Exception as exc:
+            sections.append(f"<b>OCI Always Free Quota Error:</b>\n<code>{escape(str(exc))}</code>")
+
     return SEP.join(sections)
 
 
@@ -336,7 +348,7 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         prev_text = query.message.text or ""
         is_report = any(
             marker in prev_text
-            for marker in ("Server Status:", "Top 5 Processes", "Billing Report", "Security Status:")
+            for marker in ("Server Status:", "Top 5 Processes", "Billing Report", "Security Status:", "OCI Always Free Quota")
         )
         await _send_at_bottom(
             query,
@@ -345,6 +357,15 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
             reply_markup=build_main_menu_keyboard(),
             keep_previous=is_report,
         )
+        return
+
+    if data == "menu:oci_quota":
+        from providers.oci_quota import get_oci_free_quota_html
+        msg = await _send_at_bottom(query, context, "Fetching OCI Always Free quota...")
+        text = await asyncio.to_thread(
+            get_oci_free_quota_html, cfg.oci_config_path, cfg.oci_tenancy_ocid
+        )
+        await msg.edit_text(text, reply_markup=build_back_keyboard(), parse_mode=ParseMode.HTML)
         return
 
     if data == "menu:status":
